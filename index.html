@@ -1,0 +1,2417 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1">
+<title>Corporate Membership System</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><rect width=%22100%22 height=%22100%22 rx=%2220%22 fill=%22%231B5FA8%22/><text x=%2250%22 y=%2266%22 font-size=%2255%22 fill=%22white%22 text-anchor=%22middle%22 font-family=%22sans-serif%22>C</text></svg>">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Sora:wght@500;600;700;800&family=Inter:wght@400;500;600;700&family=IBM+Plex+Mono:wght@500;600&family=Montserrat:wght@400;700&family=Poppins:wght@400;700&family=Roboto:wght@400;700&family=Playfair+Display:wght@500;700&family=Cairo:wght@400;700&display=swap" rel="stylesheet">
+<script>window.__FB_CONFIG__=null;/*CONFIG*/</script>
+<script>
+/* Resilient multi-mirror script loader — tries several CDNs in turn so the
+   app still works if one provider (e.g. cdnjs) is blocked on a network. */
+function loadFirstAvailable(urls){
+  return new Promise((resolve)=>{
+    let i=0;
+    function tryNext(){
+      if(i>=urls.length){ resolve(false); return; }
+      const s=document.createElement('script');
+      s.src=urls[i]; i++;
+      s.onload=()=>resolve(true);
+      s.onerror=()=>{ s.remove(); tryNext(); };
+      document.head.appendChild(s);
+    }
+    tryNext();
+  });
+}
+window.LIBS={};
+window.LIBS.tailwind = loadFirstAvailable([
+  'https://cdn.jsdelivr.net/npm/tailwindcss-cdn@3.4.10/tailwindcss.js',
+  'https://unpkg.com/tailwindcss-cdn@3.4.10/tailwindcss.js',
+  'https://cdn.tailwindcss.com',
+  'https://cdnjs.cloudflare.com/ajax/libs/tailwindcss/3.4.3/tailwind.min.js'
+]).then(ok=>{
+  if(ok && window.tailwind){
+    tailwind.config = {
+      darkMode: 'class',
+      theme: { extend: {
+        fontFamily: { display: ['Sora','sans-serif'], body: ['Inter','sans-serif'], mono: ['IBM Plex Mono','monospace'] },
+        colors: { navy:'#0B2545', navy2:'#123566', ink:'#10233F', muted:'#5B7089',
+          brand:{50:'#EAF2FC',100:'#D3E5F8',400:'#3D8BD4',500:'#1B5FA8',600:'#154A87',700:'#103B6B'},
+          okc:'#1F9D55', warnc:'#E0A526', dangerc:'#D64545' },
+        boxShadow: { card:'0 1px 2px rgba(16,35,63,.06), 0 4px 16px rgba(16,35,63,.06)' }
+      } }
+    };
+  }
+  return ok;
+});
+window.LIBS.chart = loadFirstAvailable([
+  'https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js',
+  'https://unpkg.com/chart.js@4.4.3/dist/chart.umd.min.js',
+  'https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.3/chart.umd.min.js'
+]);
+window.LIBS.qrcode = loadFirstAvailable([
+  'https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js',
+  'https://unpkg.com/qrcodejs@1.0.0/qrcode.min.js',
+  'https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js'
+]);
+window.LIBS.xlsx = loadFirstAvailable([
+  'https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js',
+  'https://unpkg.com/xlsx@0.18.5/dist/xlsx.full.min.js',
+  'https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js'
+]);
+window.LIBS.firebase = (function(){
+  const v='10.12.2';
+  const srcs=p=>[`https://www.gstatic.com/firebasejs/${v}/firebase-${p}-compat.js`,`https://cdn.jsdelivr.net/npm/firebase@${v}/firebase-${p}-compat.js`,`https://unpkg.com/firebase@${v}/firebase-${p}-compat.js`];
+  return loadFirstAvailable(srcs('app')).then(ok=>ok?loadFirstAvailable(srcs('auth')):false).then(ok=>ok?loadFirstAvailable(srcs('firestore')):false);
+})();
+</script>
+<style>
+  html,body{ font-family:'Inter',sans-serif; background:#F4F7FB; }
+  .font-display{ font-family:'Sora',sans-serif; }
+  .font-mono{ font-family:'IBM Plex Mono',monospace; }
+  ::-webkit-scrollbar{ width:8px; height:8px; }
+  ::-webkit-scrollbar-thumb{ background:#C7D5E6; border-radius:8px; }
+  .dark ::-webkit-scrollbar-thumb{ background:#25406A; }
+  .dark body{ background:#0B1626; }
+  .dark .surface{ background:#122036 !important; border-color:#1E3050 !important; color:#E7EEF7 !important;}
+  .dark .surface-2{ background:#0F1B2D !important; border-color:#1E3050 !important; }
+  .dark .text-ink{ color:#E7EEF7 !important; }
+  .dark .text-muted{ color:#8CA0BA !important; }
+  .dark input, .dark select, .dark textarea{ background:#0F1B2D; color:#E7EEF7; border-color:#22385C; }
+  .dark table{ color:#E7EEF7; }
+  .dark thead th{ color:#8CA0BA; }
+  .dark .divide-y > * + *{ border-color:#1E3050 !important; }
+  input, select, textarea{ font-size:14px; }
+  .card-watermark{ background-image: repeating-linear-gradient(115deg, rgba(255,255,255,.05) 0 2px, transparent 2px 10px); }
+  .idcard{ width:340px; height:210px; border-radius:16px; position:relative; overflow:hidden; color:#fff;
+    background: radial-gradient(120% 140% at 100% 0%, #1B5FA8 0%, #0B2545 60%, #071730 100%); }
+  .idcard .stripe{ position:absolute; inset:0; background-image: repeating-linear-gradient(120deg, rgba(255,255,255,.06) 0 2px, transparent 2px 14px); }
+  .status-pill{ display:inline-flex; align-items:center; gap:6px; padding:3px 10px; border-radius:999px; font-size:12px; font-weight:600; }
+  .badge-active{ background:#E7F8EE; color:#178A46; } .dark .badge-active{ background:#0E2A1C; color:#5BD98A;}
+  .badge-new{ background:#EAF2FC; color:#1B5FA8; } .dark .badge-new{ background:#0F2440; color:#78B2ED;}
+  .badge-renewed{ background:#EFEBFA; color:#6B3FCB; } .dark .badge-renewed{ background:#231A3D; color:#B79CF0;}
+  .badge-soon{ background:#FDF3DF; color:#B4790C; } .dark .badge-soon{ background:#3A2B08; color:#F0C168;}
+  .badge-expired{ background:#FBE9E9; color:#C13232; } .dark .badge-expired{ background:#3A1414; color:#F0908F;}
+  .badge-cancelled{ background:#EDEFF2; color:#5B6472; } .dark .badge-cancelled{ background:#1D2531; color:#9AA6B5;}
+  .badge-suspended{ background:#FDF3DF; color:#9C5A0A; } .dark .badge-suspended{ background:#3A2B08; color:#F0C168;}
+  .btn{ display:inline-flex; align-items:center; gap:8px; font-weight:600; font-size:14px; border-radius:10px; padding:10px 16px; transition:.15s; }
+  .btn-primary{ background:#1B5FA8; color:#fff; } .btn-primary:hover{ background:#154A87; }
+  .btn-outline{ background:transparent; border:1px solid #CBD9E9; color:#154A87; } .btn-outline:hover{ background:#EAF2FC; }
+  .dark .btn-outline{ border-color:#2A4468; color:#9EC3EE; } .dark .btn-outline:hover{ background:#16273F; }
+  .btn-danger{ background:#FBE9E9; color:#C13232; } .btn-danger:hover{ background:#F6D3D3; }
+  .btn-ghost{ background:transparent; color:#5B7089; } .btn-ghost:hover{ background:#EEF3F9; }
+  .dark .btn-ghost:hover{ background:#16273F; }
+  .navlink{ display:flex; align-items:center; gap:12px; padding:10px 14px; border-radius:10px; color:#B9CBE3; font-weight:600; font-size:14px; }
+  .navlink:hover{ background:rgba(255,255,255,.06); color:#fff; }
+  .navlink.active{ background:#1B5FA8; color:#fff; }
+  .modal-backdrop{ background:rgba(11,22,38,.55); backdrop-filter: blur(2px); }
+  table thead th{ text-align:left; font-size:12px; text-transform:uppercase; letter-spacing:.04em; color:#5B7089; font-weight:700; padding:10px 14px; }
+  table tbody td{ padding:12px 14px; font-size:14px; }
+  .kpi{ border-radius:16px; padding:18px; }
+  @media print {
+    #appRoot, #loginScreen, #bootLoader, #modalRoot, #netBanner, #qrGhost{ display:none !important; }
+    html, body{ background:#fff !important; }
+    #printArea{ display:block !important; position:static; width:auto; padding:24px; }
+    .no-print{ display:none!important; }
+  }
+  #printArea{ display:none; }
+  .fade-in{ animation: fadein .18s ease; } @keyframes fadein{ from{opacity:0; transform:translateY(4px)} to{opacity:1; transform:translateY(0)} }
+  .cf{cursor:move;touch-action:none;user-select:none;-webkit-user-drag:none}
+  .cf.sel{outline:2px dashed #3D8BD4;outline-offset:3px}
+  .btn-red{background:#D64545;color:#fff} .btn-red:hover{background:#B93636}
+  @media print{ *{-webkit-print-color-adjust:exact;print-color-adjust:exact;} }
+  #bootLoader{ position:fixed; inset:0; background:#0B2545; display:flex; align-items:center; justify-content:center; z-index:9999; color:#fff; font-family:Arial,sans-serif; flex-direction:column; gap:14px; }
+  #bootLoader .spin{ width:34px; height:34px; border-radius:50%; border:3px solid rgba(255,255,255,.25); border-top-color:#fff; animation:spin 1s linear infinite; }
+  @keyframes spin{ to{ transform:rotate(360deg); } }
+  #netBanner{ display:none; background:#FDF3DF; color:#8A5A08; font-family:Arial,sans-serif; font-size:13px; padding:10px 16px; text-align:center; border-bottom:1px solid #E9D298; }
+</style>
+</head>
+<body class="text-ink">
+<div id="bootLoader"><div class="spin"></div><div style="font-size:14px;">Loading Corporate Membership System…</div></div>
+<div id="netBanner"></div>
+<div id="printArea"></div>
+<div id="qrGhost" style="position:absolute; left:-9999px; top:-9999px;"></div>
+
+<div id="loginScreen" class="hidden min-h-screen flex items-center justify-center bg-gradient-to-br from-[#0B2545] to-[#154A87] p-6">
+  <div class="w-full max-w-sm">
+    <div class="flex flex-col items-center mb-8">
+      <div id="loginLogo" class="w-14 h-14 rounded-2xl bg-white flex items-center justify-center shadow-card mb-4">
+        <svg width="28" height="28" viewBox="0 0 24 24" fill="none"><path d="M4 21V7l8-4 8 4v14" stroke="#1B5FA8" stroke-width="1.8" stroke-linejoin="round"/><path d="M9 21v-6h6v6" stroke="#1B5FA8" stroke-width="1.8"/></svg>
+      </div>
+      <h1 id="loginTitle" class="font-display text-2xl font-bold text-white text-center">Corporate Membership</h1>
+      <p id="authSub" class="text-brand-100 text-sm mt-1"></p>
+    </div>
+    <div id="authPanel" class="bg-white rounded-2xl shadow-card p-6"></div>
+    <p class="text-center text-[11px] text-brand-100 mt-4">Cloud build 2026-12-22-c1 · Firebase</p>
+  </div>
+</div>
+
+<div id="appRoot" class="hidden min-h-screen flex">
+  <aside class="hidden lg:flex flex-col w-64 bg-navy shrink-0 sticky top-0 h-screen">
+    <div class="flex items-center gap-3 px-5 h-16 border-b border-white/10">
+      <div id="brandLogo" class="w-9 h-9 rounded-xl bg-brand-500 flex items-center justify-center shrink-0">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none"><path d="M4 21V7l8-4 8 4v14" stroke="#fff" stroke-width="1.8" stroke-linejoin="round"/><path d="M9 21v-6h6v6" stroke="#fff" stroke-width="1.8"/></svg>
+      </div>
+      <div>
+        <div id="brandName" class="font-display text-white font-bold text-sm leading-tight">Corporate Membership</div>
+        <div class="text-[11px] text-brand-100">Management System</div>
+      </div>
+    </div>
+    <nav id="sideNav" class="flex-1 px-3 py-4 space-y-1 overflow-y-auto"></nav>
+    <div class="p-3 border-t border-white/10">
+      <div id="sideUser" class="navlink cursor-pointer" onclick="location.hash='#settings'"></div>
+      <button onclick="doLogout()" class="navlink w-full mt-1"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M15 17l5-5-5-5"/><path d="M20 12H9"/><path d="M12 19H5a2 2 0 01-2-2V7a2 2 0 012-2h7"/></svg> Sign out</button>
+    </div>
+  </aside>
+
+  <div class="flex-1 min-w-0 flex flex-col">
+    <header class="h-16 sticky top-0 z-30 bg-white/90 dark:bg-[#0F1B2D]/90 backdrop-blur border-b border-[#E1E8F0] dark:border-[#1E3050] flex items-center gap-3 px-4 lg:px-6 no-print">
+      <button class="lg:hidden btn-ghost btn p-2" onclick="toggleMobileNav()">☰</button>
+      <div class="relative flex-1 max-w-xl">
+        <input id="globalSearch" onkeydown="if(event.key==='Enter')runGlobalSearch()" placeholder="Search company, employee, membership ID, invoice, receipt, nationality…" class="w-full surface-2 bg-[#F1F5FA] border border-transparent focus:border-brand-400 rounded-xl pl-10 pr-3 py-2.5 text-sm outline-none">
+        <svg class="absolute left-3 top-3" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#5B7089" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg>
+      </div>
+      <button onclick="toggleTheme()" class="btn btn-ghost p-2" title="Toggle theme"><span id="themeIcon">🌙</span></button>
+      <div class="relative">
+        <button onclick="toggleAlerts()" class="btn btn-ghost p-2 relative">🔔<span id="alertDot" class="hidden absolute top-1 right-1 w-2 h-2 bg-dangerc rounded-full"></span></button>
+        <div id="alertsPanel" class="hidden absolute right-0 mt-2 w-96 surface bg-white border border-[#E1E8F0] rounded-2xl shadow-card p-3 z-40"></div>
+      </div>
+      <div class="hidden md:block h-9 w-px bg-[#E1E8F0] dark:bg-[#1E3050]"></div>
+      <div class="hidden md:flex items-center gap-2 text-sm font-semibold" id="topUserBadge"></div>
+    </header>
+    <main id="mobileNavWrap" class="lg:hidden hidden bg-navy px-3 py-3"><nav id="sideNavMobile" class="space-y-1"></nav></main>
+    <main id="app" class="flex-1 p-4 lg:p-7 fade-in"></main>
+  </div>
+</div>
+
+<div id="modalRoot"></div>
+
+<script>
+/* ============================= DATA LAYER ============================= */
+const DB_KEY='cms_v1_data';
+let DB={companies:[],employees:[],family:[],payments:[],users:[],auditLog:[],settings:{orgName:'Corporate Membership System',cardTemplates:[]}}, THEME_KEY='cms_theme', SESSION_KEY='cms_session';
+let charts={};
+
+function uid(p){ return (p||'id')+'_'+Math.random().toString(36).slice(2,9)+Date.now().toString(36).slice(-4); }
+function todayStr(){ return new Date().toISOString().slice(0,10); }
+function addDays(dateStr, days){ const d=new Date(dateStr+'T00:00:00'); d.setDate(d.getDate()+days); return d.toISOString().slice(0,10); }
+function daysBetween(a,b){ return Math.round((new Date(b+'T00:00:00')-new Date(a+'T00:00:00'))/86400000); }
+function fmtDate(d){ if(!d) return '—'; const dt=new Date(d+'T00:00:00'); return dt.toLocaleDateString('en-GB',{day:'2-digit',month:'short',year:'numeric'}); }
+function fmtMoney(n){ return 'QAR '+ (Number(n||0)).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2}); }
+function calcAge(dob){ if(!dob) return null; const d=new Date(dob+'T00:00:00'); const t=new Date(); let age=t.getFullYear()-d.getFullYear(); const m=t.getMonth()-d.getMonth(); if(m<0||(m===0&&t.getDate()<d.getDate())) age--; return age; }
+function esc(s){ return (s??'').toString().replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+
+
+function seedDB(){
+  const industries=['Trading','Construction','Logistics','Hospitality','IT Services','Manufacturing','Consulting','Retail'];
+  const nats=['Qatari','Indian','Filipino','Egyptian','Jordanian','British','Pakistani','Nepali','Lebanese','French'];
+  const companies=[]; const employees=[]; const family=[]; const payments=[]; let seq=0;
+  const compNames=['Al Rayyan Trading Co.','Doha Skyline Construction','Gulf Bridge Logistics','Pearl Coast Hospitality Group','Nexus IT Solutions','Falcon Manufacturing LLC'];
+  const startOffsets=[-820,-380,-40,-700,-200,-1090];
+  const y=new Date().getFullYear();
+  compNames.forEach((name,i)=>{
+    const cid=uid('co');
+    const joined=addDays(todayStr(), startOffsets[i]);
+    const msStart = i===2? addDays(todayStr(),-40) : addDays(todayStr(), startOffsets[i]%365 - (i===0?370:0));
+    let start = addDays(todayStr(), [-370,-10,-40,20,-45,-400][i]);
+    let expiry = addDays(start,365);
+    const cancelled = i===5;
+    const c={
+      id:cid, companyId:'CO-'+String(1000+i),
+      name, crNumber:'CR-'+(45000+i*137), address:'Building '+(12+i)+', Street '+(200+i*3)+', Doha, Qatar',
+      telephone:'+974 4'+(400000+i*1234), mobile:'+974 5'+(500000+i*4321), email:name.toLowerCase().replace(/[^a-z]+/g,'.')+'@example.com',
+      industry: industries[i%industries.length], contactPerson:'Contact Person '+(i+1),
+      signatoryName:'Mr. Signatory '+(i+1), signatoryPosition:'General Manager', nationality:nats[i%nats.length],
+      passportNo:'P'+(1000000+i*77), qidNo:'2872'+(1000000+i*3),
+      dateJoined:joined, membershipStart:start, membershipExpiry:expiry,
+      membershipType: i%2===0?'Standard':'Premium', lastRenewedDate: i===1? addDays(todayStr(),-5): null,
+      manualStatus: cancelled? 'Cancelled': null,
+      membershipHistory:[], remarks:'', createdDate: joined, lastUpdated: todayStr()
+    };
+    companies.push(c);
+    // payments
+    const amt = c.membershipType==='Premium'? 8500: 4500;
+    payments.push({ id:uid('pay'), companyId:cid, date:c.membershipStart, membershipYear:new Date(c.membershipStart).getFullYear(), amount:amt, invoiceNo:'INV-'+(20000+i*11), receiptNo:'RCP-'+(30000+i*11), method:['Bank Transfer','Cash','Credit Card','Cheque','Online'][i%5], refNo:'REF-'+(9000+i), remarks:'Annual membership fee', recordedBy:'admin' });
+    if(c.lastRenewedDate){ payments.push({ id:uid('pay'), companyId:cid, date:c.lastRenewedDate, membershipYear:y, amount:amt, invoiceNo:'INV-'+(21000+i), receiptNo:'RCP-'+(31000+i), method:'Bank Transfer', refNo:'REF-'+(9500+i), remarks:'Renewal payment', recordedBy:'admin' }); }
+    // employees
+    const empCount=2+ (i%3);
+    for(let e=0;e<empCount;e++){
+      seq++;
+      const eid=uid('emp');
+      const dobYears = 24+ (e*7)+(i*2)%15;
+      employees.push({
+        id:eid, membershipId:'CM-'+y+'-'+String(seq).padStart(6,'0'), employeeNo:'EMP-'+(cid.slice(-4))+'-'+(e+1),
+        companyId:cid, firstName:['Ahmed','Sara','John','Priya','Mohammed','Lisa','Karim','Fatima'][ (i+e)%8 ],
+        middleName:'', lastName:['Al-Sayed','Khan','Smith','Nair','Hassan','Brown','Farouk','Al-Noor'][(i+e)%8],
+        gender: e%2===0?'Male':'Female', nationality: nats[(i+e)%nats.length],
+        dob: addDays(todayStr(), -365*dobYears - 100), department:['Operations','Finance','HR','Sales','IT'][(i+e)%5],
+        position:['Manager','Executive','Officer','Coordinator','Specialist'][(i+e)%5],
+        mobile:'+974 55'+(100000+e*333+i*11), email:'employee'+seq+'@example.com', photo:'',
+        dateJoinedCompany: addDays(c.dateJoined, 30+e*40), status:'Active', remarks:'',
+        cardNumber:'CARD-'+String(100000+seq), emergencyContact:'+974 66'+(200000+seq)
+      });
+      const famCount = e%3;
+      for(let f=0;f<famCount;f++){
+        const relOpts=['Spouse','Son','Daughter'];
+        const rel=relOpts[f%relOpts.length];
+        const isChild=rel!=='Spouse';
+        family.push({ id:uid('fam'), employeeId:eid, membershipId: employees[employees.length-1].membershipId, familyId: employees[employees.length-1].membershipId+'-F'+(f+1), firstName: isChild?['Yusuf','Layla','Omar'][f%3]:['Amina','David'][e%2],
+          middleName:'', lastName: employees[employees.length-1].lastName, relation:rel, gender: rel==='Son'?'Male': rel==='Daughter'?'Female': (e%2===0?'Female':'Male'),
+          nationality: employees[employees.length-1].nationality, dob: isChild? addDays(todayStr(), -365*(3+f*4)-20): addDays(todayStr(), -365*(28+f)-50),
+          photo:'', remarks:'' });
+      }
+    }
+  });
+  return { companies, employees, family, payments,
+    users:[
+      {id:uid('u'), username:'admin', password:'admin123', name:'System Administrator', role:'Administrator'},
+      {id:uid('u'), username:'super', password:'super123', name:'Office Supervisor', role:'Supervisor'},
+      {id:uid('u'), username:'user', password:'user123', name:'Front Desk Staff', role:'User'},
+      {id:uid('u'), username:'viewer', password:'viewer123', name:'Read Only Auditor', role:'Viewer'}
+    ],
+    auditLog:[ {id:uid('log'), ts:new Date().toISOString(), user:'admin', action:'System initialized with demo data'} ],
+    settings:{ membershipSeq: seq, orgName:'Corporate Membership System' }
+  };
+}
+
+function migrateData(){
+  let changed=false;
+  const seqByEmp={};
+  (DB.family||[]).forEach(f=>{
+    const emp=DB.employees.find(e=>e.id===f.employeeId);
+    if(!f.membershipId && emp){ f.membershipId=emp.membershipId; changed=true; }
+    seqByEmp[f.employeeId]=(seqByEmp[f.employeeId]||0)+1;
+    if(!f.familyId){
+      const base=f.membershipId||emp?.membershipId||'FAM';
+      f.familyId=base+'-F'+seqByEmp[f.employeeId];
+      changed=true;
+    }
+  });
+  if(changed) saveDB();
+}
+function initDB(){ /* cloud version: data is loaded after sign-in */ }
+
+function logAction(action){ DB.auditLog.unshift({ id:uid('log'), ts:new Date().toISOString(), user:(currentUser()?.username||'system'), action }); if(DB.auditLog.length>500) DB.auditLog.length=500; saveDB(); }
+
+/* ============================= AUTH ============================= */
+function can(action){ // action: view/add/edit/delete/manageUsers
+  const role=currentUser()?.role;
+  if(role==='Administrator') return true;
+  if(role==='Supervisor') return action!=='manageUsers' && action!=='resetData';
+  if(role==='User') return ['view','add','edit'].includes(action);
+  if(role==='Viewer') return action==='view';
+  return false;
+}
+
+/* ============================= STATUS / COMPUTATION ============================= */
+function computeStatus(c){
+  if(c.manualStatus==='Cancelled') return 'Cancelled';
+  if(c.manualStatus==='Suspended') return 'Suspended';
+  const diff=daysBetween(todayStr(), c.membershipExpiry);
+  if(diff<0) return 'Expired';
+  if(c.lastRenewedDate && daysBetween(c.lastRenewedDate, todayStr())<=30) return 'Renewed';
+  if(diff<=60) return 'Expiring Soon';
+  if(!c.lastRenewedDate && (!c.membershipHistory || c.membershipHistory.length===0)) return 'New Member';
+  return 'Active';
+}
+function statusBadgeClass(s){ return {'Active':'badge-active','New Member':'badge-new','Renewed':'badge-renewed','Expiring Soon':'badge-soon','Expired':'badge-expired','Cancelled':'badge-cancelled','Suspended':'badge-suspended'}[s]||'badge-cancelled'; }
+function companyPayments(cid){ return DB.payments.filter(p=>p.companyId===cid).sort((a,b)=> b.date.localeCompare(a.date)); }
+function companyEmployees(cid){ return DB.employees.filter(e=>e.companyId===cid); }
+function employeeFamily(eid){ return DB.family.filter(f=>f.employeeId===eid); }
+function totalPaid(cid){ return companyPayments(cid).reduce((s,p)=>s+Number(p.amount||0),0); }
+
+/* ============================= ROUTER ============================= */
+const ROUTES=[
+  {hash:'#dashboard', label:'Dashboard', icon:'📊'},
+  {hash:'#companies', label:'Companies', icon:'🏢'},
+  {hash:'#employees', label:'Employees', icon:'👥'},
+  {hash:'#family', label:'Family Members', icon:'👨‍👩‍👧'},
+  {hash:'#payments', label:'Payments', icon:'💳'},
+  {hash:'#renewals', label:'Renewals', icon:'🔄'},
+  {hash:'#reports', label:'Reports', icon:'🖨️'},
+  {hash:'#cardDesigner', label:'Card Designer', icon:'🎨'},
+  {hash:'#users', label:'Users', icon:'🔐'},
+  {hash:'#settings', label:'Settings', icon:'⚙️'},
+];
+function renderNav(){
+  const cur=location.hash.split('?')[0]||'#dashboard';
+  const items=ROUTES.filter(r=> (r.hash!=='#users' || can('manageUsers')) && (r.hash!=='#cardDesigner' || can('configure')));
+  const html=items.map(r=>`<a href="${r.hash}" class="navlink ${cur===r.hash?'active':''}"><span>${r.icon}</span>${r.label}</a>`).join('');
+  document.getElementById('sideNav').innerHTML=html;
+  document.getElementById('sideNavMobile').innerHTML=html;
+}
+function toggleMobileNav(){ document.getElementById('mobileNavWrap').classList.toggle('hidden'); }
+window.addEventListener('hashchange', route);
+function route(){
+  document.getElementById('mobileNavWrap')?.classList.add('hidden');
+  renderNav();
+  const [hash, qs]=location.hash.split('?');
+  const params=new URLSearchParams(qs||'');
+  const app=document.getElementById('app');
+  app.classList.remove('fade-in'); void app.offsetWidth; app.classList.add('fade-in');
+  switch(hash){
+    case '': case '#dashboard': return renderDashboard();
+    case '#companies': return renderCompaniesList();
+    case '#companyDetail': return renderCompanyDetail(params.get('id'));
+    case '#employees': return renderEmployeesList();
+    case '#employeeDetail': return renderEmployeeDetail(params.get('id'));
+    case '#family': return renderFamilyList();
+    case '#payments': return renderPaymentsList();
+    case '#renewals': return renderRenewals();
+    case '#reports': return renderReports();
+    case '#users': return can('manageUsers')? renderUsers(): renderDashboard();
+    case '#settings': return renderSettings();
+    case '#cardDesigner': return renderCardDesigner();
+    case '#search': return renderSearchResults(params.get('q')||'');
+    default: return renderDashboard();
+  }
+}
+
+/* ============================= THEME ============================= */
+function toggleTheme(){ const isDark=document.documentElement.classList.toggle('dark'); localStorage.setItem(THEME_KEY, isDark?'dark':'light'); document.getElementById('themeIcon').textContent=isDark?'☀️':'🌙'; }
+function applyTheme(){ const t=localStorage.getItem(THEME_KEY); if(t==='dark'){ document.documentElement.classList.add('dark'); document.getElementById('themeIcon').textContent='☀️'; } }
+
+/* ============================= BOOT ============================= */
+function boot(){
+  const bl=document.getElementById('bootLoader'); if(bl) bl.remove();
+  applyBranding();
+  const u=currentUser();
+  if(!u){ document.getElementById('loginScreen').classList.remove('hidden'); document.getElementById('appRoot').classList.add('hidden'); return; }
+  document.getElementById('loginScreen').classList.add('hidden');
+  document.getElementById('appRoot').classList.remove('hidden');
+  document.getElementById('sideUser').innerHTML = `<div class="w-8 h-8 rounded-full bg-brand-500 flex items-center justify-center text-white text-xs font-bold">${esc(u.name.slice(0,1))}</div><div class="min-w-0"><div class="text-white text-sm truncate">${esc(u.name)}</div><div class="text-[11px] text-brand-100">${esc(u.role)}</div></div>`;
+  document.getElementById('topUserBadge').innerHTML = `<span class="status-pill badge-new">${esc(u.role)}</span>`;
+  applyTheme();
+  if(!location.hash) location.hash='#dashboard';
+  route();
+}
+
+/* ============================= SHARED UI HELPERS ============================= */
+function pageHeader(title, subtitle, actionsHtml){
+  return `<div class="flex flex-wrap items-start justify-between gap-3 mb-6">
+    <div><h1 class="font-display text-2xl font-bold text-ink">${title}</h1>${subtitle?`<p class="text-muted text-sm mt-1">${subtitle}</p>`:''}</div>
+    <div class="flex items-center gap-2 no-print">${actionsHtml||''}</div>
+  </div>`;
+}
+function emptyState(msg, icon){ return `<div class="text-center py-16 text-muted"><div class="text-4xl mb-3">${icon||'📭'}</div><p class="font-medium">${msg}</p></div>`; }
+function card(inner, extra){ return `<div class="surface bg-white border border-[#E1E8F0] rounded-2xl shadow-card ${extra||''}">${inner}</div>`; }
+
+function openModal(title, bodyHtml, footerHtml, wide){
+  document.getElementById('modalRoot').innerHTML = `
+  <div class="fixed inset-0 z-50 modal-backdrop flex items-center justify-center p-4" onclick="if(event.target===this) closeModal()">
+    <div class="surface bg-white rounded-2xl shadow-card w-full ${wide?'max-w-3xl':'max-w-lg'} max-h-[90vh] overflow-y-auto">
+      <div class="flex items-center justify-between px-6 py-4 border-b border-[#E1E8F0] dark:border-[#1E3050]">
+        <h3 class="font-display font-bold text-lg">${title}</h3>
+        <button onclick="closeModal()" class="btn-ghost btn p-1.5 text-lg leading-none">✕</button>
+      </div>
+      <div class="p-6">${bodyHtml}</div>
+      ${footerHtml? `<div class="px-6 py-4 border-t border-[#E1E8F0] dark:border-[#1E3050] flex justify-end gap-2">${footerHtml}</div>`:''}
+    </div>
+  </div>`;
+}
+function closeModal(){ document.getElementById('modalRoot').innerHTML=''; }
+function toggleAlerts(){ document.getElementById('alertsPanel').classList.toggle('hidden'); }
+document.addEventListener('click', (e)=>{ const p=document.getElementById('alertsPanel'); if(p && !p.classList.contains('hidden')){ if(!p.contains(e.target) && e.target.closest('button')?.onclick!==toggleAlerts && !e.target.closest('button')?.getAttribute('onclick')?.includes('toggleAlerts')) p.classList.add('hidden'); } });
+
+function field(label, inputHtml, half){ return `<div class="${half?'sm:col-span-1':'sm:col-span-2'}"><label class="text-xs font-semibold text-muted block mb-1">${label}</label>${inputHtml}</div>`; }
+function inputText(id,val,ph){ return `<input id="${id}" value="${esc(val||'')}" placeholder="${ph||''}" class="w-full border rounded-lg px-3 py-2.5">`; }
+function inputDate(id,val){ return `<input type="date" id="${id}" value="${esc(val||'')}" class="w-full border rounded-lg px-3 py-2.5">`; }
+function inputNumber(id,val){ return `<input type="number" step="0.01" id="${id}" value="${esc(val??'')}" class="w-full border rounded-lg px-3 py-2.5">`; }
+function selectHtml(id,options,val){ return `<select id="${id}" class="w-full border rounded-lg px-3 py-2.5">${options.map(o=>`<option value="${esc(o)}" ${o===val?'selected':''}>${esc(o)}</option>`).join('')}</select>`; }
+
+/* ============================= DASHBOARD ============================= */
+function renderDashboard(){
+  const app=document.getElementById('app');
+  const companies=DB.companies;
+  const statuses=companies.map(computeStatus);
+  const count=s=>statuses.filter(x=>x===s).length;
+  const totalEmployees=DB.employees.length;
+  const totalFamily=DB.family.length;
+  const adults=DB.family.filter(f=>calcAge(f.dob)>=18).length;
+  const minors=totalFamily-adults;
+  const mm=todayStr().slice(0,7);
+  const newThisMonth=companies.filter(c=> (c.dateJoined||'').slice(0,7)===mm).length;
+  const renewalsThisMonth=companies.filter(c=> c.lastRenewedDate && c.lastRenewedDate.slice(0,7)===mm).length;
+  const expiring30=companies.filter(c=>{ const d=daysBetween(todayStr(),c.membershipExpiry); return d>=0 && d<=30 && computeStatus(c)!=='Cancelled'; }).length;
+  const income=(from,to)=> DB.payments.filter(p=> p.date>=from && p.date<=to).reduce((s,p)=>s+Number(p.amount||0),0);
+  const monthIncome=income(mm+'-01', mm+'-31');
+  const yearIncome=income(todayStr().slice(0,4)+'-01-01', todayStr().slice(0,4)+'-12-31');
+  const renewalRate= companies.length? Math.round((companies.filter(c=>c.lastRenewedDate).length/companies.length)*100):0;
+  const todayMD=todayStr().slice(5);
+  const birthdaysToday=[...DB.employees.map(e=>({...e,who:e.firstName+' '+e.lastName,type:'Employee'})), ...DB.family.map(f=>({...f,who:f.firstName+' '+f.lastName,type:'Family'}))].filter(p=>p.dob && p.dob.slice(5)===todayMD);
+
+  const kpis=[
+    {label:'Total Companies', val:companies.length, icon:'🏢', color:'from-brand-500 to-brand-600'},
+    {label:'Active Memberships', val:count('Active')+count('New Member')+count('Renewed'), icon:'✅', color:'from-okc to-emerald-600'},
+    {label:'Renewals This Month', val:renewalsThisMonth, icon:'🔄', color:'from-purple-500 to-purple-600'},
+    {label:'New Companies This Month', val:newThisMonth, icon:'🆕', color:'from-sky-500 to-brand-600'},
+    {label:'Expiring in 30 Days', val:expiring30, icon:'⏳', color:'from-warnc to-amber-600'},
+    {label:'Expired Memberships', val:count('Expired'), icon:'⛔', color:'from-dangerc to-red-600'},
+    {label:'Cancelled Memberships', val:count('Cancelled'), icon:'🚫', color:'from-gray-500 to-gray-600'},
+    {label:'Total Employees', val:totalEmployees, icon:'👥', color:'from-brand-400 to-brand-500'},
+    {label:'Total Family Members', val:totalFamily, icon:'👨‍👩‍👧', color:'from-pink-500 to-rose-600'},
+    {label:'Adults', val:adults, icon:'🧑', color:'from-indigo-500 to-indigo-600'},
+    {label:"Minors", val:minors, icon:'🧒', color:'from-teal-500 to-teal-600'},
+    {label:"Today's Birthdays", val:birthdaysToday.length, icon:'🎂', color:'from-fuchsia-500 to-fuchsia-600'},
+    {label:'Current Month Income', val:fmtMoney(monthIncome), icon:'💰', color:'from-okc to-green-600', small:true},
+    {label:'Current Year Income', val:fmtMoney(yearIncome), icon:'📈', color:'from-brand-500 to-brand-700', small:true},
+    {label:'Renewal Rate', val:renewalRate+'%', icon:'🎯', color:'from-orange-500 to-orange-600'},
+  ];
+
+  app.innerHTML = pageHeader('Dashboard', `Welcome back, ${esc(currentUser().name)}. Here's what's happening today.`) +
+  `<div class="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-5 gap-4 mb-6">
+    ${kpis.map(k=>`<div class="kpi bg-gradient-to-br ${k.color} text-white shadow-card">
+      <div class="flex items-center justify-between mb-3"><span class="text-2xl">${k.icon}</span></div>
+      <div class="font-display font-bold ${k.small?'text-lg':'text-2xl'} leading-tight">${k.val}</div>
+      <div class="text-xs text-white/85 mt-1">${k.label}</div>
+    </div>`).join('')}
+  </div>
+
+  <div class="grid lg:grid-cols-3 gap-5 mb-6">
+    ${card(`<div class="p-5"><h3 class="font-display font-bold mb-4">Membership Status</h3><canvas id="chartStatus" height="220"></canvas></div>`)}
+    ${card(`<div class="p-5"><h3 class="font-display font-bold mb-4">Monthly Income (Last 6 Months)</h3><canvas id="chartIncome" height="220"></canvas></div>`,'lg:col-span-2')}
+  </div>
+
+  <div class="grid lg:grid-cols-2 gap-5 mb-6">
+    ${card(`<div class="p-5"><h3 class="font-display font-bold mb-4">Employees by Nationality</h3><canvas id="chartNat" height="220"></canvas></div>`)}
+    ${card(`<div class="p-5"><h3 class="font-display font-bold mb-4">Adults vs Minors (Family)</h3><canvas id="chartFam" height="220"></canvas></div>`)}
+  </div>
+
+  <div class="grid lg:grid-cols-3 gap-5">
+    ${card(`<div class="p-5"><div class="flex items-center justify-between mb-3"><h3 class="font-display font-bold">Newest Companies</h3><a href="#companies" class="text-xs font-semibold text-brand-500">View all</a></div>
+      ${companies.slice().sort((a,b)=>b.dateJoined.localeCompare(a.dateJoined)).slice(0,5).map(c=>rowMini(c.name, fmtDate(c.dateJoined), computeStatus(c))).join('') || emptyState('No companies yet')}</div>`)}
+    ${card(`<div class="p-5"><div class="flex items-center justify-between mb-3"><h3 class="font-display font-bold">Recent Renewals</h3><a href="#renewals" class="text-xs font-semibold text-brand-500">View all</a></div>
+      ${companies.filter(c=>c.lastRenewedDate).sort((a,b)=>b.lastRenewedDate.localeCompare(a.lastRenewedDate)).slice(0,5).map(c=>rowMini(c.name, fmtDate(c.lastRenewedDate), 'Renewed')).join('') || emptyState('No renewals yet')}</div>`)}
+    ${card(`<div class="p-5"><div class="flex items-center justify-between mb-3"><h3 class="font-display font-bold">Upcoming Expirations</h3><a href="#reports" class="text-xs font-semibold text-brand-500">Report</a></div>
+      ${companies.filter(c=>{const d=daysBetween(todayStr(),c.membershipExpiry); return d>=0 && d<=60;}).sort((a,b)=>a.membershipExpiry.localeCompare(b.membershipExpiry)).slice(0,5).map(c=>rowMini(c.name, fmtDate(c.membershipExpiry)+' · '+daysBetween(todayStr(),c.membershipExpiry)+'d', computeStatus(c))).join('') || emptyState('Nothing expiring soon','✅')}</div>`)}
+  </div>`;
+
+  Object.values(charts).forEach(c=>c && c.destroy());
+  if(window.LIBS_OK && window.LIBS_OK.chart){
+    const statusLabels=['New Member','Active','Renewed','Expiring Soon','Expired','Cancelled','Suspended'];
+    const statusColors=['#1B5FA8','#1F9D55','#6B3FCB','#E0A526','#D64545','#5B6472','#B4790C'];
+    charts.status=new Chart(document.getElementById('chartStatus'),{ type:'doughnut', data:{ labels:statusLabels, datasets:[{ data:statusLabels.map(l=>count(l)), backgroundColor:statusColors, borderWidth:0 }] }, options:{ plugins:{legend:{position:'bottom', labels:{boxWidth:10,font:{size:11}}}}, cutout:'65%' } });
+
+    const months=[...Array(6)].map((_,i)=>{ const d=new Date(); d.setMonth(d.getMonth()-(5-i)); return d.toISOString().slice(0,7); });
+    const monthLabels=months.map(m=> new Date(m+'-02').toLocaleDateString('en-US',{month:'short'}) );
+    const monthData=months.map(m=> DB.payments.filter(p=>p.date.slice(0,7)===m).reduce((s,p)=>s+Number(p.amount||0),0));
+    charts.income=new Chart(document.getElementById('chartIncome'),{ type:'bar', data:{ labels:monthLabels, datasets:[{ label:'Income (QAR)', data:monthData, backgroundColor:'#1B5FA8', borderRadius:6, maxBarThickness:40 }] }, options:{ plugins:{legend:{display:false}}, scales:{ y:{ grid:{color:'#EEF3F9'} }, x:{grid:{display:false}} } } });
+
+    const natCounts={}; DB.employees.forEach(e=> natCounts[e.nationality]=(natCounts[e.nationality]||0)+1);
+    const natEntries=Object.entries(natCounts).sort((a,b)=>b[1]-a[1]).slice(0,7);
+    charts.nat=new Chart(document.getElementById('chartNat'),{ type:'bar', data:{ labels:natEntries.map(e=>e[0]), datasets:[{ data:natEntries.map(e=>e[1]), backgroundColor:'#3D8BD4', borderRadius:6 }] }, options:{ indexAxis:'y', plugins:{legend:{display:false}}, scales:{ x:{grid:{color:'#EEF3F9'}}, y:{grid:{display:false}} } } });
+
+    charts.fam=new Chart(document.getElementById('chartFam'),{ type:'pie', data:{ labels:['Adults','Minors'], datasets:[{ data:[adults,minors], backgroundColor:['#1B5FA8','#E0A526'] }] }, options:{ plugins:{legend:{position:'bottom'}} } });
+  } else {
+    ['chartStatus','chartIncome','chartNat','chartFam'].forEach(id=>{ const el=document.getElementById(id); if(el) el.parentElement.innerHTML='<p class="text-muted text-sm py-10 text-center">Charts unavailable — could not load charting library.</p>'; });
+  }
+
+  renderAlertsPanel();
+}
+function rowMini(title, sub, status){ return `<div class="flex items-center justify-between py-2 border-b border-[#EEF3F9] dark:border-[#1E3050] last:border-0"><div class="min-w-0 pr-2"><div class="text-sm font-semibold truncate">${esc(title)}</div><div class="text-xs text-muted">${esc(sub)}</div></div>${status?`<span class="status-pill ${statusBadgeClass(status)} shrink-0">${status}</span>`:''}</div>`; }
+
+function renderAlertsPanel(){
+  const buckets=[90,60,30,15,7];
+  const groups=buckets.map(n=>({n, list:DB.companies.filter(c=>{ const d=daysBetween(todayStr(),c.membershipExpiry); return d===n && computeStatus(c)!=='Cancelled'; })})).filter(g=>g.list.length);
+  const expiredToday=DB.companies.filter(c=>daysBetween(todayStr(),c.membershipExpiry)===-1);
+  const renewedToday=DB.companies.filter(c=>c.lastRenewedDate===todayStr());
+  const newToday=DB.companies.filter(c=>c.dateJoined===todayStr());
+  const total=groups.reduce((s,g)=>s+g.list.length,0)+expiredToday.length+renewedToday.length+newToday.length;
+  document.getElementById('alertDot').classList.toggle('hidden', total===0);
+  let html=`<div class="max-h-96 overflow-y-auto text-sm"><div class="font-display font-bold px-1 pb-2">Notifications</div>`;
+  if(total===0) html+=`<div class="text-muted text-center py-8">No alerts right now ✅</div>`;
+  groups.forEach(g=> g.list.forEach(c=> html+=`<div class="px-1 py-2 border-b border-[#EEF3F9] dark:border-[#1E3050]"><b>${esc(c.name)}</b> expires in <span class="text-warnc font-semibold">${g.n} days</span></div>`));
+  expiredToday.forEach(c=> html+=`<div class="px-1 py-2 border-b border-[#EEF3F9] dark:border-[#1E3050]"><b>${esc(c.name)}</b> <span class="text-dangerc font-semibold">expired today</span></div>`);
+  renewedToday.forEach(c=> html+=`<div class="px-1 py-2 border-b border-[#EEF3F9] dark:border-[#1E3050]"><b>${esc(c.name)}</b> <span class="text-okc font-semibold">renewed today</span></div>`);
+  newToday.forEach(c=> html+=`<div class="px-1 py-2"><b>${esc(c.name)}</b> <span class="text-brand-500 font-semibold">joined today 🎉</span></div>`);
+  html+=`</div>`;
+  document.getElementById('alertsPanel').innerHTML=html;
+}
+
+/* ============================= COMPANIES ============================= */
+function renderCompaniesList(){
+  const app=document.getElementById('app');
+  app.innerHTML = pageHeader('Companies', `${DB.companies.length} companies on file`,
+    (can('add')?`<button class="btn btn-primary" onclick="openCompanyForm()">+ Add Company</button>`:'')+
+    `<button class="btn btn-outline" onclick="exportTable('companies')">⭳ Export</button>`) +
+    `<div class="grid sm:grid-cols-4 gap-3 mb-4">
+      <input id="fCoSearch" oninput="renderCompaniesTable()" placeholder="Search companies…" class="border rounded-lg px-3 py-2.5 sm:col-span-2">
+      <select id="fCoStatus" onchange="renderCompaniesTable()" class="border rounded-lg px-3 py-2.5">${['All Status','New Member','Active','Renewed','Expiring Soon','Expired','Cancelled','Suspended'].map(s=>`<option>${s}</option>`).join('')}</select>
+      <select id="fCoIndustry" onchange="renderCompaniesTable()" class="border rounded-lg px-3 py-2.5"><option>All Industries</option>${[...new Set(DB.companies.map(c=>c.industry))].map(s=>`<option>${s}</option>`).join('')}</select>
+    </div>
+    <div id="companiesTableWrap"></div>`;
+  renderCompaniesTable();
+}
+function renderCompaniesTable(){
+  const q=(document.getElementById('fCoSearch')?.value||'').toLowerCase();
+  const st=document.getElementById('fCoStatus')?.value||'All Status';
+  const ind=document.getElementById('fCoIndustry')?.value||'All Industries';
+  let list=DB.companies.filter(c=> (c.name+c.crNumber+c.contactPerson+c.signatoryName).toLowerCase().includes(q));
+  if(st!=='All Status') list=list.filter(c=>computeStatus(c)===st);
+  if(ind!=='All Industries') list=list.filter(c=>c.industry===ind);
+  const html = list.length? `<div class="overflow-x-auto">${card(`<table class="w-full"><thead><tr><th>Company</th><th>Industry</th><th>Employees</th><th>Expiry</th><th>Status</th><th>Total Paid</th><th></th></tr></thead><tbody class="divide-y divide-[#EEF3F9]">
+    ${list.map(c=>`<tr class="hover:bg-[#F7FAFD] dark:hover:bg-[#0F1B2D] cursor-pointer" onclick="location.hash='#companyDetail?id=${c.id}'">
+      <td><div class="font-semibold">${esc(c.name)}</div><div class="text-xs text-muted font-mono">${esc(c.companyId)}</div></td>
+      <td>${esc(c.industry)}</td>
+      <td>${companyEmployees(c.id).length}</td>
+      <td>${fmtDate(c.membershipExpiry)}</td>
+      <td><span class="status-pill ${statusBadgeClass(computeStatus(c))}">${computeStatus(c)}</span></td>
+      <td>${fmtMoney(totalPaid(c.id))}</td>
+      <td class="text-right"><span class="text-brand-500 font-semibold text-sm">Open →</span></td>
+    </tr>`).join('')}</tbody></table>`)}</div>` : card(emptyState('No companies match your filters','🏢'));
+  document.getElementById('companiesTableWrap').innerHTML=html;
+}
+function openCompanyForm(id){
+  const c=id? DB.companies.find(x=>x.id===id): null;
+  const body=`<div class="grid sm:grid-cols-2 gap-4">
+    ${field('Company Name*', inputText('cf_name', c?.name))}
+    ${field('Commercial Registration No.*', inputText('cf_cr', c?.crNumber), true)}
+    ${field('Industry', selectHtml('cf_industry',['Trading','Construction','Logistics','Hospitality','IT Services','Manufacturing','Consulting','Retail','Other'], c?.industry), true)}
+    ${field('Address', inputText('cf_address', c?.address))}
+    ${field('Telephone', inputText('cf_tel', c?.telephone), true)}
+    ${field('Mobile', inputText('cf_mob', c?.mobile), true)}
+    ${field('Email', inputText('cf_email', c?.email), true)}
+    ${field('Contact Person', inputText('cf_contact', c?.contactPerson), true)}
+    ${field('Authorized Signatory Name', inputText('cf_sigName', c?.signatoryName), true)}
+    ${field('Authorized Signatory Position', inputText('cf_sigPos', c?.signatoryPosition), true)}
+    ${field('Nationality', inputText('cf_nat', c?.nationality), true)}
+    ${field('Passport Number (optional)', inputText('cf_pass', c?.passportNo), true)}
+    ${field('QID Number (optional)', inputText('cf_qid', c?.qidNo), true)}
+    ${field('Member Group', selectHtml('cf_type', groupOptions(c?.membershipType), c?.membershipType||groupOptions()[0]), true)}
+    ${field('Date Joined', inputDate('cf_joined', c?.dateJoined||todayStr()), true)}
+    ${field('Membership Start Date', inputDate('cf_start', c?.membershipStart||todayStr()), true)}
+    ${field('Remarks', `<textarea id="cf_remarks" rows="2" class="w-full border rounded-lg px-3 py-2.5">${esc(c?.remarks)}</textarea>`)}
+  </div>
+  <p class="text-xs text-muted mt-3">Membership Expiry Date is set automatically to exactly 365 days after the Membership Start Date.</p>`;
+  openModal(c?'Edit Company':'Add Company', body,
+    `<button class="btn btn-ghost" onclick="closeModal()">Cancel</button><button class="btn btn-primary" onclick="saveCompany('${id||''}')">Save Company</button>`, true);
+}
+function saveCompany(id){
+  const name=document.getElementById('cf_name').value.trim();
+  const cr=document.getElementById('cf_cr').value.trim();
+  if(!name || !cr){ alert('Company Name and Commercial Registration Number are required.'); return; }
+  const dup=DB.companies.find(x=> x.id!==id && (x.name.toLowerCase()===name.toLowerCase() || x.crNumber.toLowerCase()===cr.toLowerCase()));
+  if(dup){ alert('A company with this name or CR number already exists. Duplicates are not allowed.'); return; }
+  const start=document.getElementById('cf_start').value || todayStr();
+  const data={
+    name, crNumber:cr, industry:document.getElementById('cf_industry').value, address:document.getElementById('cf_address').value,
+    telephone:document.getElementById('cf_tel').value, mobile:document.getElementById('cf_mob').value, email:document.getElementById('cf_email').value,
+    contactPerson:document.getElementById('cf_contact').value, signatoryName:document.getElementById('cf_sigName').value, signatoryPosition:document.getElementById('cf_sigPos').value,
+    nationality:document.getElementById('cf_nat').value, passportNo:document.getElementById('cf_pass').value, qidNo:document.getElementById('cf_qid').value,
+    membershipType:document.getElementById('cf_type').value, dateJoined:document.getElementById('cf_joined').value||todayStr(),
+    membershipStart:start, membershipExpiry:addDays(start,365), remarks:document.getElementById('cf_remarks').value, lastUpdated:todayStr()
+  };
+  if(id){ Object.assign(DB.companies.find(x=>x.id===id), data); logAction(`Updated company "${name}"`); }
+  else { const nc={ id:uid('co'), companyId:'CO-'+(1000+DB.companies.length), createdDate:todayStr(), manualStatus:null, lastRenewedDate:null, membershipHistory:[], ...data }; DB.companies.push(nc); logAction(`Added new company "${name}"`); }
+  saveDB(); closeModal();
+  if(location.hash.startsWith('#companyDetail')) renderCompanyDetail(id); else renderCompaniesList();
+}
+function setManualStatus(id, status){
+  if(!can('edit')) return;
+  const c=DB.companies.find(x=>x.id===id); if(!c) return;
+  if(!confirm(`Mark "${c.name}" as ${status}?`)) return;
+  c.manualStatus = status==='Clear'? null : status; c.lastUpdated=todayStr(); saveDB();
+  logAction(`Set status "${status}" for company "${c.name}"`); renderCompanyDetail(id);
+}
+function deleteCompany(id){
+  if(!can('delete')){ alert('Only Administrators and Supervisors can delete records.'); return; }
+  const c=DB.companies.find(x=>x.id===id);
+  if(!confirm(`Delete "${c.name}" and all its employees, family members and payment history? This cannot be undone.`)) return;
+  const empIds=companyEmployees(id).map(e=>e.id);
+  empIds.forEach(eid=>{ deletePhotoFor('emp',eid); employeeFamily(eid).forEach(f=>deletePhotoFor('fam',f.id)); });
+  DB.family=DB.family.filter(f=>!empIds.includes(f.employeeId));
+  DB.employees=DB.employees.filter(e=>e.companyId!==id);
+  DB.payments=DB.payments.filter(p=>p.companyId!==id);
+  DB.companies=DB.companies.filter(c2=>c2.id!==id);
+  saveDB(); logAction(`Deleted company "${c.name}"`); location.hash='#companies';
+}
+
+function renderCompanyDetail(id){
+  const c=DB.companies.find(x=>x.id===id);
+  const app=document.getElementById('app');
+  if(!c){ app.innerHTML=emptyState('Company not found'); return; }
+  const status=computeStatus(c);
+  const emps=companyEmployees(id); const pays=companyPayments(id);
+  const daysLeft=daysBetween(todayStr(), c.membershipExpiry);
+  app.innerHTML = `<a href="#companies" class="text-sm text-brand-500 font-semibold">← Back to Companies</a>
+  <div class="flex flex-wrap items-start justify-between gap-3 mt-2 mb-6">
+    <div><h1 class="font-display text-2xl font-bold">${esc(c.name)}</h1>
+      <p class="text-muted text-sm mt-1 font-mono">${esc(c.companyId)} · CR ${esc(c.crNumber)}</p></div>
+    <div class="flex items-center gap-2 no-print flex-wrap">
+      <span class="status-pill ${statusBadgeClass(status)}">${status} ${status!=='Cancelled'&&status!=='Expired'?`· ${daysLeft} days left`:''}</span>
+      ${can('edit')?`<button class="btn btn-outline" onclick="openCompanyForm('${c.id}')">Edit</button>`:''}
+      ${can('edit')?`<button class="btn btn-primary" onclick="openRenewForm('${c.id}')">🔄 Renew</button>`:''}
+      <button class="btn btn-outline" onclick="printCompanyProfile('${c.id}')">🖨️ Profile</button>
+      <button class="btn btn-outline" onclick="printCertificate('${c.id}')">🎓 Certificate</button>
+      <button class="btn btn-outline" onclick="printCompanyCards('${c.id}')">🪪 Print cards</button>
+      ${can('delete')?`<button class="btn btn-danger" onclick="deleteCompany('${c.id}')">Delete</button>`:''}
+    </div>
+  </div>
+
+  <div class="grid lg:grid-cols-3 gap-5 mb-6">
+    ${card(`<div class="p-5"><h3 class="font-display font-bold mb-3 text-sm text-muted uppercase tracking-wide">Company Info</h3>
+      ${infoRow('Address', c.address)}${infoRow('Telephone', c.telephone)}${infoRow('Mobile', c.mobile)}${infoRow('Email', c.email)}
+      ${infoRow('Industry', c.industry)}${infoRow('Contact Person', c.contactPerson)}</div>`)}
+    ${card(`<div class="p-5"><h3 class="font-display font-bold mb-3 text-sm text-muted uppercase tracking-wide">Signatory & Identity</h3>
+      ${infoRow('Signatory', c.signatoryName)}${infoRow('Position', c.signatoryPosition)}${infoRow('Nationality', c.nationality)}
+      ${infoRow('Passport No.', c.passportNo||'—')}${infoRow('QID No.', c.qidNo||'—')}</div>`)}
+    ${card(`<div class="p-5"><h3 class="font-display font-bold mb-3 text-sm text-muted uppercase tracking-wide">Membership</h3>
+      ${infoRow('Type', c.membershipType)}${infoRow('Date Joined', fmtDate(c.dateJoined))}${infoRow('Start Date', fmtDate(c.membershipStart))}
+      ${infoRow('Expiry Date', fmtDate(c.membershipExpiry))}${infoRow('Total Paid', fmtMoney(totalPaid(c.id)))}
+      <div class="flex gap-2 mt-3 flex-wrap">
+      ${can('edit')?`<button class="btn btn-ghost text-xs !px-2 !py-1" onclick="setManualStatus('${c.id}','Suspended')">Suspend</button>
+      <button class="btn btn-ghost text-xs !px-2 !py-1" onclick="setManualStatus('${c.id}','Cancelled')">Cancel</button>
+      <button class="btn btn-ghost text-xs !px-2 !py-1" onclick="setManualStatus('${c.id}','Clear')">Reactivate</button>`:''}
+      </div></div>`)}
+  </div>
+
+  <div class="border-b border-[#E1E8F0] dark:border-[#1E3050] mb-5 flex gap-1 overflow-x-auto no-print" id="companyTabs">
+    ${['Employees','Payments','Family','Membership History','Documents','Activity Log'].map((t,i)=>`<button onclick="switchCoTab(this,'${t}')" class="px-4 py-2.5 text-sm font-semibold whitespace-nowrap border-b-2 ${i===0?'border-brand-500 text-brand-500':'border-transparent text-muted'}">${t}</button>`).join('')}
+  </div>
+  <div id="coTabBody"></div>
+  ${remarksBlock(c)}`;
+  window._coId=id; renderCoTab('Employees');
+}
+function infoRow(l,v){ return `<div class="flex items-start justify-between gap-3 py-1.5 text-sm"><span class="text-muted">${l}</span><span class="font-medium text-right">${esc(v||'—')}</span></div>`; }
+function remarksBlock(c){ return c.remarks? `<div class="mt-5">${card(`<div class="p-4 text-sm"><b class="text-muted">Remarks: </b>${esc(c.remarks)}</div>`)}</div>`:''; }
+function switchCoTab(btn, tab){ [...document.getElementById('companyTabs').children].forEach(b=>{ b.classList.remove('border-brand-500','text-brand-500'); b.classList.add('border-transparent','text-muted'); }); btn.classList.add('border-brand-500','text-brand-500'); btn.classList.remove('border-transparent','text-muted'); renderCoTab(tab); }
+function renderCoTab(tab){
+  const id=window._coId; const c=DB.companies.find(x=>x.id===id);
+  const wrap=document.getElementById('coTabBody');
+  if(tab==='Employees'){
+    const emps=companyEmployees(id);
+    wrap.innerHTML = `<div class="flex justify-end mb-3 no-print">${can('add')?`<button class="btn btn-primary" onclick="openEmployeeForm(null,'${id}')">+ Add Employee</button>`:''}</div>` +
+    (emps.length? card(`<table class="w-full"><thead><tr><th>Membership ID</th><th>Name</th><th>Department</th><th>Nationality</th><th>Age</th><th>Status</th><th></th></tr></thead><tbody class="divide-y divide-[#EEF3F9]">
+      ${emps.map(e=>`<tr class="hover:bg-[#F7FAFD] dark:hover:bg-[#0F1B2D] cursor-pointer" onclick="location.hash='#employeeDetail?id=${e.id}'"><td class="font-mono text-xs font-semibold">${e.membershipId}</td><td>${esc(e.firstName+' '+e.lastName)}</td><td>${esc(e.department)}</td><td>${esc(e.nationality)}</td><td>${calcAge(e.dob)??'—'}</td><td><span class="status-pill badge-active">${esc(e.status)}</span></td><td class="text-right text-brand-500 font-semibold text-sm">Open →</td></tr>`).join('')}</tbody></table>`) : card(emptyState('No employees added yet','👥')));
+  } else if(tab==='Payments'){
+    const pays=companyPayments(id);
+    wrap.innerHTML = `<div class="flex justify-end mb-3 no-print">${can('add')?`<button class="btn btn-primary" onclick="openPaymentForm(null,'${id}')">+ Record Payment</button>`:''}</div>` +
+    (pays.length? card(`<table class="w-full"><thead><tr><th>Date</th><th>Year</th><th>Amount</th><th>Method</th><th>Invoice</th><th>Receipt</th><th>Recorded By</th></tr></thead><tbody class="divide-y divide-[#EEF3F9]">
+      ${pays.map(p=>`<tr><td>${fmtDate(p.date)}</td><td>${p.membershipYear}</td><td class="font-semibold">${fmtMoney(p.amount)}</td><td>${esc(p.method)}</td><td class="font-mono text-xs">${esc(p.invoiceNo)}</td><td class="font-mono text-xs">${esc(p.receiptNo)}</td><td>${esc(p.recordedBy)}</td></tr>`).join('')}</tbody></table>`) : card(emptyState('No payments recorded yet','💳')));
+  } else if(tab==='Family'){
+    const emps=companyEmployees(id); const fam=DB.family.filter(f=>emps.some(e=>e.id===f.employeeId));
+    wrap.innerHTML = fam.length? card(`<table class="w-full"><thead><tr><th>Family ID</th><th>Name</th><th>Relation</th><th>Of Employee</th><th>Age</th><th>Type</th></tr></thead><tbody class="divide-y divide-[#EEF3F9]">
+      ${fam.map(f=>{ const emp=emps.find(e=>e.id===f.employeeId); const age=calcAge(f.dob); return `<tr><td class="font-mono text-xs font-semibold">${esc(f.familyId||f.membershipId||emp?.membershipId||'—')}</td><td>${esc(f.firstName+' '+f.lastName)}</td><td>${esc(f.relation)}</td><td>${esc(emp?emp.firstName+' '+emp.lastName:'—')}</td><td>${age??'—'}</td><td><span class="status-pill ${age>=18?'badge-active':'badge-new'}">${age>=18?'Adult':'Minor'}</span></td></tr>`; }).join('')}</tbody></table>`) : card(emptyState('No family members recorded','👨‍👩‍👧'));
+  } else if(tab==='Membership History'){
+    const hist=[...(c.membershipHistory||[])];
+    wrap.innerHTML = hist.length? card(`<table class="w-full"><thead><tr><th>Period Start</th><th>Period Expiry</th><th>Ended By</th></tr></thead><tbody class="divide-y divide-[#EEF3F9]">${hist.map(h=>`<tr><td>${fmtDate(h.start)}</td><td>${fmtDate(h.expiry)}</td><td>Renewal on ${fmtDate(h.renewedOn)}</td></tr>`).join('')}</tbody></table>`) : card(emptyState('This is the company\'s first membership period — no renewal history yet.','🕓'));
+  } else if(tab==='Documents'){
+    wrap.innerHTML = card(`<div class="p-6 text-center text-muted">
+      <div class="text-3xl mb-2">📎</div>
+      <p class="text-sm mb-3">Store scanned CR copies, signed agreements, or ID scans here.</p>
+      <p class="text-xs">File uploads require server storage (e.g. Firebase Storage) which this offline demo build does not include — this panel is ready to connect once that's set up.</p>
+    </div>`);
+  } else if(tab==='Activity Log'){
+    const logs=DB.auditLog.filter(l=>l.action.includes(c.name));
+    wrap.innerHTML = logs.length? card(`<div class="p-2">${logs.map(l=>`<div class="px-3 py-2 border-b border-[#EEF3F9] dark:border-[#1E3050] last:border-0 text-sm"><span class="text-muted text-xs">${new Date(l.ts).toLocaleString()}</span> — <b>${esc(l.user)}</b> ${esc(l.action)}</div>`).join('')}</div>`) : card(emptyState('No activity recorded for this company yet'));
+  }
+}
+
+/* ============================= RENEWALS / PAYMENTS ============================= */
+function openRenewForm(companyId){
+  const c=DB.companies.find(x=>x.id===companyId);
+  const amt = c.membershipType==='Premium'?8500:4500;
+  const body=`<div class="grid sm:grid-cols-2 gap-4">
+    <div class="sm:col-span-2 bg-[#EAF2FC] dark:bg-[#0F2440] rounded-lg p-3 text-sm">New membership period: <b>${fmtDate(todayStr())}</b> → <b>${fmtDate(addDays(todayStr(),365))}</b> (365 days)</div>
+    ${field('Amount Paid*', inputNumber('rf_amount', amt), true)}
+    ${field('Payment Method', selectHtml('rf_method',['Cash','Credit Card','Bank Transfer','Cheque','Online'],'Bank Transfer'), true)}
+    ${field('Invoice Number*', inputText('rf_inv','INV-'+Math.floor(10000+Math.random()*89999)), true)}
+    ${field('Receipt Number*', inputText('rf_rcp','RCP-'+Math.floor(10000+Math.random()*89999)), true)}
+    ${field('Reference Number', inputText('rf_ref'), true)}
+    ${field('Remarks', `<textarea id="rf_remarks" rows="2" class="w-full border rounded-lg px-3 py-2.5">Annual renewal</textarea>`)}
+  </div>`;
+  openModal('Renew Membership — '+c.name, body, `<button class="btn btn-ghost" onclick="closeModal()">Cancel</button><button class="btn btn-primary" onclick="doRenew('${companyId}')">Confirm Renewal</button>`, true);
+}
+function doRenew(companyId){
+  const c=DB.companies.find(x=>x.id===companyId);
+  const inv=document.getElementById('rf_inv').value.trim(), rcp=document.getElementById('rf_rcp').value.trim();
+  if(DB.payments.some(p=>p.invoiceNo===inv)){ alert('Invoice number already exists. Please use a unique invoice number.'); return; }
+  if(DB.payments.some(p=>p.receiptNo===rcp)){ alert('Receipt number already exists. Please use a unique receipt number.'); return; }
+  c.membershipHistory=c.membershipHistory||[];
+  c.membershipHistory.push({ start:c.membershipStart, expiry:c.membershipExpiry, renewedOn:todayStr() });
+  c.membershipStart=todayStr(); c.membershipExpiry=addDays(todayStr(),365); c.lastRenewedDate=todayStr(); c.manualStatus=null; c.lastUpdated=todayStr();
+  DB.payments.push({ id:uid('pay'), companyId, date:todayStr(), membershipYear:new Date().getFullYear(), amount:Number(document.getElementById('rf_amount').value||0), invoiceNo:inv, receiptNo:rcp, method:document.getElementById('rf_method').value, refNo:document.getElementById('rf_ref').value, remarks:document.getElementById('rf_remarks').value, recordedBy:currentUser().username });
+  saveDB(); logAction(`Renewed membership for company "${c.name}"`); closeModal();
+  if(location.hash.startsWith('#companyDetail')) renderCompanyDetail(companyId); else renderRenewals();
+}
+function renderRenewals(){
+  const app=document.getElementById('app');
+  const upcoming=DB.companies.filter(c=>{ const d=daysBetween(todayStr(),c.membershipExpiry); return d<=60 && computeStatus(c)!=='Cancelled'; }).sort((a,b)=>a.membershipExpiry.localeCompare(b.membershipExpiry));
+  const recent=DB.companies.filter(c=>c.lastRenewedDate).sort((a,b)=>b.lastRenewedDate.localeCompare(a.lastRenewedDate));
+  app.innerHTML = pageHeader('Renewals','Manage upcoming renewals and view recent renewal activity') +
+  `<div class="grid lg:grid-cols-2 gap-5">
+    ${card(`<div class="p-5"><h3 class="font-display font-bold mb-3">Due for Renewal (≤60 days)</h3>${upcoming.length? upcoming.map(c=>`<div class="flex items-center justify-between py-2.5 border-b border-[#EEF3F9] dark:border-[#1E3050] last:border-0">
+      <div><div class="font-semibold text-sm">${esc(c.name)}</div><div class="text-xs text-muted">Expires ${fmtDate(c.membershipExpiry)} · ${daysBetween(todayStr(),c.membershipExpiry)} days</div></div>
+      ${can('edit')?`<button class="btn btn-primary text-xs !px-3 !py-1.5" onclick="openRenewForm('${c.id}')">Renew</button>`:`<span class="status-pill ${statusBadgeClass(computeStatus(c))}">${computeStatus(c)}</span>`}
+    </div>`).join('') : emptyState('Nothing due for renewal','✅')}</div>`)}
+    ${card(`<div class="p-5"><h3 class="font-display font-bold mb-3">Recently Renewed</h3>${recent.length? recent.slice(0,15).map(c=>`<div class="flex items-center justify-between py-2.5 border-b border-[#EEF3F9] dark:border-[#1E3050] last:border-0">
+      <div><div class="font-semibold text-sm">${esc(c.name)}</div><div class="text-xs text-muted">Renewed ${fmtDate(c.lastRenewedDate)} · new expiry ${fmtDate(c.membershipExpiry)}</div></div>
+      <span class="status-pill badge-renewed">Renewed</span></div>`).join('') : emptyState('No renewals yet')}</div>`)}
+  </div>`;
+}
+function renderPaymentsList(){
+  const app=document.getElementById('app');
+  const pays=[...DB.payments].sort((a,b)=>b.date.localeCompare(a.date));
+  app.innerHTML = pageHeader('Payments', `${pays.length} payment records`, `<button class="btn btn-outline" onclick="exportTable('payments')">⭳ Export</button>`) +
+  `<div class="grid sm:grid-cols-3 gap-3 mb-4">
+    <input id="fPaySearch" oninput="renderPaymentsTable()" placeholder="Search invoice, receipt, company…" class="border rounded-lg px-3 py-2.5 sm:col-span-2">
+    <select id="fPayMethod" onchange="renderPaymentsTable()" class="border rounded-lg px-3 py-2.5"><option>All Methods</option>${['Cash','Credit Card','Bank Transfer','Cheque','Online'].map(m=>`<option>${m}</option>`).join('')}</select>
+  </div>
+  <div id="paymentsTableWrap"></div>`;
+  renderPaymentsTable();
+}
+function renderPaymentsTable(){
+  const q=(document.getElementById('fPaySearch')?.value||'').toLowerCase();
+  const method=document.getElementById('fPayMethod')?.value||'All Methods';
+  let list=DB.payments.map(p=>({...p, companyName: DB.companies.find(c=>c.id===p.companyId)?.name||'—'}));
+  list=list.filter(p=> (p.invoiceNo+p.receiptNo+p.companyName).toLowerCase().includes(q));
+  if(method!=='All Methods') list=list.filter(p=>p.method===method);
+  list.sort((a,b)=>b.date.localeCompare(a.date));
+  document.getElementById('paymentsTableWrap').innerHTML = list.length? card(`<table class="w-full"><thead><tr><th>Date</th><th>Company</th><th>Amount</th><th>Method</th><th>Invoice</th><th>Receipt</th><th>Recorded By</th></tr></thead><tbody class="divide-y divide-[#EEF3F9]">
+    ${list.map(p=>`<tr class="hover:bg-[#F7FAFD] dark:hover:bg-[#0F1B2D] cursor-pointer" onclick="location.hash='#companyDetail?id=${p.companyId}'"><td>${fmtDate(p.date)}</td><td class="font-semibold">${esc(p.companyName)}</td><td>${fmtMoney(p.amount)}</td><td>${esc(p.method)}</td><td class="font-mono text-xs">${esc(p.invoiceNo)}</td><td class="font-mono text-xs">${esc(p.receiptNo)}</td><td>${esc(p.recordedBy)}</td></tr>`).join('')}</tbody></table>`) : card(emptyState('No payments found','💳'));
+}
+function openPaymentForm(id, companyId){
+  const body=`<div class="grid sm:grid-cols-2 gap-4">
+    ${field('Payment Date*', inputDate('pf_date', todayStr()), true)}
+    ${field('Amount Paid*', inputNumber('pf_amount', 4500), true)}
+    ${field('Payment Method', selectHtml('pf_method',['Cash','Credit Card','Bank Transfer','Cheque','Online'],'Cash'), true)}
+    ${field('Membership Year', inputNumber('pf_year', new Date().getFullYear()), true)}
+    ${field('Invoice Number*', inputText('pf_inv','INV-'+Math.floor(10000+Math.random()*89999)), true)}
+    ${field('Receipt Number*', inputText('pf_rcp','RCP-'+Math.floor(10000+Math.random()*89999)), true)}
+    ${field('Reference Number', inputText('pf_ref'), true)}
+    ${field('Remarks', `<textarea id="pf_remarks" rows="2" class="w-full border rounded-lg px-3 py-2.5"></textarea>`)}
+  </div>`;
+  openModal('Record Payment', body, `<button class="btn btn-ghost" onclick="closeModal()">Cancel</button><button class="btn btn-primary" onclick="savePayment('${companyId}')">Save Payment</button>`, true);
+}
+function savePayment(companyId){
+  const inv=document.getElementById('pf_inv').value.trim(), rcp=document.getElementById('pf_rcp').value.trim();
+  if(!inv||!rcp){ alert('Invoice and Receipt numbers are required.'); return; }
+  if(DB.payments.some(p=>p.invoiceNo===inv)){ alert('Invoice number already exists.'); return; }
+  if(DB.payments.some(p=>p.receiptNo===rcp)){ alert('Receipt number already exists.'); return; }
+  DB.payments.push({ id:uid('pay'), companyId, date:document.getElementById('pf_date').value||todayStr(), membershipYear:Number(document.getElementById('pf_year').value), amount:Number(document.getElementById('pf_amount').value||0), invoiceNo:inv, receiptNo:rcp, method:document.getElementById('pf_method').value, refNo:document.getElementById('pf_ref').value, remarks:document.getElementById('pf_remarks').value, recordedBy:currentUser().username });
+  saveDB(); logAction(`Recorded payment for company`); closeModal();
+  if(location.hash.startsWith('#companyDetail')) renderCompanyDetail(companyId); else renderPaymentsList();
+}
+
+/* ============================= EMPLOYEES ============================= */
+function renderEmployeesList(){
+  const app=document.getElementById('app');
+  app.innerHTML = pageHeader('Employees', `${DB.employees.length} employees across all companies`, `<button class="btn btn-outline" onclick="exportTable('employees')">⭳ Export</button>`) +
+  `<div class="grid sm:grid-cols-4 gap-3 mb-4">
+    <input id="fEmpSearch" oninput="renderEmployeesTable()" placeholder="Search name, membership ID, card #…" class="border rounded-lg px-3 py-2.5 sm:col-span-2">
+    <select id="fEmpCompany" onchange="renderEmployeesTable()" class="border rounded-lg px-3 py-2.5"><option value="">All Companies</option>${DB.companies.map(c=>`<option value="${c.id}">${esc(c.name)}</option>`).join('')}</select>
+    <select id="fEmpDept" onchange="renderEmployeesTable()" class="border rounded-lg px-3 py-2.5"><option value="">All Departments</option>${[...new Set(DB.employees.map(e=>e.department))].map(d=>`<option>${esc(d)}</option>`).join('')}</select>
+  </div>
+  <div id="employeesTableWrap"></div>`;
+  renderEmployeesTable();
+}
+function renderEmployeesTable(){
+  const q=(document.getElementById('fEmpSearch')?.value||'').toLowerCase();
+  const co=document.getElementById('fEmpCompany')?.value||'';
+  const dept=document.getElementById('fEmpDept')?.value||'';
+  let list=DB.employees.map(e=>({...e, companyName: DB.companies.find(c=>c.id===e.companyId)?.name||'—'}));
+  list=list.filter(e=> (e.firstName+' '+e.lastName+e.membershipId+e.cardNumber).toLowerCase().includes(q));
+  if(co) list=list.filter(e=>e.companyId===co);
+  if(dept) list=list.filter(e=>e.department===dept);
+  document.getElementById('employeesTableWrap').innerHTML = list.length? card(`<table class="w-full"><thead><tr><th>Membership ID</th><th>Name</th><th>Company</th><th>Department</th><th>Nationality</th><th>Age</th><th></th></tr></thead><tbody class="divide-y divide-[#EEF3F9]">
+    ${list.map(e=>`<tr class="hover:bg-[#F7FAFD] dark:hover:bg-[#0F1B2D] cursor-pointer" onclick="location.hash='#employeeDetail?id=${e.id}'"><td class="font-mono text-xs font-semibold">${e.membershipId}</td><td>${esc(e.firstName+' '+e.lastName)}</td><td>${esc(e.companyName)}</td><td>${esc(e.department)}</td><td>${esc(e.nationality)}</td><td>${calcAge(e.dob)??'—'}</td><td class="text-right text-brand-500 font-semibold text-sm">Open →</td></tr>`).join('')}</tbody></table>`) : card(emptyState('No employees match your filters','👥'));
+}
+function openEmployeeForm(id, forcedCompanyId){
+  const e=id? DB.employees.find(x=>x.id===id): null;
+  const body=`<div class="grid sm:grid-cols-2 gap-4">
+    ${!forcedCompanyId && !e ? field('Company*', selectHtml('ef_company', DB.companies.map(c=>c.name), ''), false):''}
+    ${field('First Name*', inputText('ef_first', e?.firstName), true)}
+    ${field('Middle Name', inputText('ef_middle', e?.middleName), true)}
+    ${field('Last Name*', inputText('ef_last', e?.lastName), true)}
+    ${field('Gender', selectHtml('ef_gender',['Male','Female'], e?.gender||'Male'), true)}
+    ${field('Nationality', inputText('ef_nat', e?.nationality), true)}
+    ${field('Date of Birth', inputDate('ef_dob', e?.dob), true)}
+    ${field('Department', inputText('ef_dept', e?.department), true)}
+    ${field('Position', inputText('ef_pos', e?.position), true)}
+    ${field('Mobile', inputText('ef_mob', e?.mobile), true)}
+    ${field('Email', inputText('ef_email', e?.email), true)}
+    ${field('Date Joined Company', inputDate('ef_joined', e?.dateJoinedCompany||todayStr()), true)}
+    ${field('Status', selectHtml('ef_status',['Active','Inactive'], e?.status||'Active'), true)}
+    ${field('Emergency Contact', inputText('ef_emg', e?.emergencyContact), true)}
+    ${photoFieldHTML('ef', e?photoOf(e,'emp'):'')}
+    ${field('Remarks', `<textarea id="ef_remarks" rows="2" class="w-full border rounded-lg px-3 py-2.5">${esc(e?.remarks)}</textarea>`)}
+  </div>
+  ${!e?`<p class="text-xs text-muted mt-3">A unique Membership ID (next: ${formatMembershipId((DB.settings.membershipSeq||0)+1)}) will be generated automatically and can never be changed.</p>`:`<p class="text-xs text-muted mt-3">Membership ID <b class="font-mono">${e.membershipId}</b> is permanent and cannot be edited.</p>`}`;
+  openModal(e?'Edit Employee':'Add Employee', body, `<button class="btn btn-ghost" onclick="closeModal()">Cancel</button><button class="btn btn-primary" onclick="saveEmployee('${id||''}','${forcedCompanyId||''}')">Save Employee</button>`, true);
+}
+function saveEmployee(id, forcedCompanyId){
+  const first=document.getElementById('ef_first').value.trim(), last=document.getElementById('ef_last').value.trim();
+  if(!first||!last){ alert('First and Last name are required.'); return; }
+  let companyId=forcedCompanyId;
+  if(!companyId){ const name=document.getElementById('ef_company')?.value; companyId=DB.companies.find(c=>c.name===name)?.id; }
+  if(!companyId && !id){ alert('Please select a company.'); return; }
+  const data={ firstName:first, middleName:document.getElementById('ef_middle').value, lastName:last, gender:document.getElementById('ef_gender').value,
+    nationality:document.getElementById('ef_nat').value, dob:document.getElementById('ef_dob').value, department:document.getElementById('ef_dept').value,
+    position:document.getElementById('ef_pos').value, mobile:document.getElementById('ef_mob').value, email:document.getElementById('ef_email').value,
+    dateJoinedCompany:document.getElementById('ef_joined').value, status:document.getElementById('ef_status').value, emergencyContact:document.getElementById('ef_emg').value, remarks:document.getElementById('ef_remarks').value };
+  if(id){ const ex=DB.employees.find(x=>x.id===id); Object.assign(ex, data); applyPhotoDraft(ex,'emp'); logAction(`Updated employee "${first} ${last}"`); }
+  else {
+    const newMid=generateMembershipId();
+    const ne={ id:uid('emp'), membershipId:newMid, employeeNo:'EMP-'+companyId.slice(-4)+'-'+(companyEmployees(companyId).length+1), companyId, photo:'', cardNumber:uniqueCardNumber(DB.settings.membershipSeq), ...data };
+    DB.employees.push(ne); applyPhotoDraft(ne,'emp'); logAction(`Added new employee "${first} ${last}" (${ne.membershipId})`);
+  }
+  saveDB(); closeModal();
+  if(location.hash.startsWith('#employeeDetail')) renderEmployeeDetail(id); else if(location.hash.startsWith('#companyDetail')) renderCompanyDetail(companyId||DB.employees.find(x=>x.id===id)?.companyId); else renderEmployeesList();
+}
+function deleteEmployee(id){
+  if(!can('delete')){ alert('Only Administrators and Supervisors can delete records.'); return; }
+  const e=DB.employees.find(x=>x.id===id);
+  if(!confirm(`Delete ${e.firstName} ${e.lastName} and all their family member records?`)) return;
+  deletePhotoFor('emp',id); employeeFamily(id).forEach(f=>deletePhotoFor('fam',f.id));
+  DB.family=DB.family.filter(f=>f.employeeId!==id);
+  DB.employees=DB.employees.filter(x=>x.id!==id);
+  saveDB(); logAction(`Deleted employee "${e.firstName} ${e.lastName}"`);
+  location.hash='#companyDetail?id='+e.companyId;
+}
+function renderEmployeeDetail(id){
+  const e=DB.employees.find(x=>x.id===id);
+  const app=document.getElementById('app');
+  if(!e){ app.innerHTML=emptyState('Employee not found'); return; }
+  const c=DB.companies.find(x=>x.id===e.companyId);
+  const fam=employeeFamily(id);
+  app.innerHTML = `<a href="#companyDetail?id=${c.id}" class="text-sm text-brand-500 font-semibold">← Back to ${esc(c.name)}</a>
+  <div class="grid lg:grid-cols-3 gap-6 mt-4">
+    <div class="lg:col-span-2">
+      <div class="flex items-start justify-between gap-3 mb-5 flex-wrap">
+        <div><h1 class="font-display text-2xl font-bold">${esc(e.firstName+' '+e.lastName)}</h1><p class="text-muted text-sm mt-1">${esc(e.position)} · ${esc(e.department)} · ${esc(c.name)}</p></div>
+        <div class="flex gap-2 no-print flex-wrap">
+          ${can('edit')?`<button class="btn btn-outline" onclick="openEmployeeForm('${e.id}')">Edit</button>`:''}
+          <button class="btn btn-outline" onclick="printEmployeeCard('${e.id}')">🪪 Print Card</button>
+          <button class="btn btn-outline" onclick="showQR('${e.id}')">▦ QR Code</button>
+          ${can('delete')?`<button class="btn btn-danger" onclick="deleteEmployee('${e.id}')">Delete</button>`:''}
+        </div>
+      </div>
+      <div class="grid sm:grid-cols-2 gap-5">
+        ${card(`<div class="p-5">${infoRow('Membership ID', e.membershipId)}${infoRow('Employee No.', e.employeeNo)}${infoRow('Card Number', e.cardNumber)}${infoRow('Gender', e.gender)}${infoRow('Nationality', e.nationality)}${infoRow('Date of Birth', fmtDate(e.dob))}${infoRow('Age', calcAge(e.dob))}</div>`)}
+        ${card(`<div class="p-5">${infoRow('Mobile', e.mobile)}${infoRow('Email', e.email)}${infoRow('Date Joined', fmtDate(e.dateJoinedCompany))}${infoRow('Status', e.status)}${infoRow('Emergency Contact', e.emergencyContact)}</div>`)}
+      </div>
+      <div class="mt-5 flex items-center justify-between">
+        <div><h3 class="font-display font-bold">Family Members</h3><p class="text-xs text-muted mt-0.5">Each gets their own Family ID, built from the shared base number <span class="font-mono font-semibold">${e.membershipId}</span></p></div>
+        ${can('add')?`<button class="btn btn-primary text-sm" onclick="openFamilyForm(null,'${e.id}')">+ Add Family Member</button>`:''}
+      </div>
+      <div class="mt-3">${fam.length? card(`<table class="w-full"><thead><tr><th>Family ID</th><th>Name</th><th>Relation</th><th>Gender</th><th>Age</th><th>Type</th><th></th></tr></thead><tbody class="divide-y divide-[#EEF3F9]">
+        ${fam.map(f=>{ const age=calcAge(f.dob); return `<tr><td class="font-mono text-xs font-semibold">${esc(f.familyId||f.membershipId||e.membershipId)}</td><td>${esc(f.firstName+' '+f.lastName)}</td><td>${esc(f.relation)}</td><td>${esc(f.gender)}</td><td>${age??'—'}</td><td><span class="status-pill ${age>=18?'badge-active':'badge-new'}">${age>=18?'Adult':'Minor'}</span></td><td class="text-right no-print whitespace-nowrap"><button class="text-xs text-brand-500 font-semibold mr-2" onclick="printFamilyCard('${f.id}')">Card</button><button class="text-xs text-brand-500 font-semibold mr-2" onclick="showFamilyQR('${f.id}')">QR</button><button class="text-xs text-brand-500 font-semibold mr-2" onclick="openFamilyForm('${f.id}')">Edit</button>${can('delete')?`<button class="text-xs text-dangerc font-semibold" onclick="deleteFamily('${f.id}')">Delete</button>`:''}</td></tr>`; }).join('')}</tbody></table>`) : card(emptyState('No family members added yet','👨‍👩‍👧'))}</div>
+    </div>
+    <div>
+      ${cardWidgetHTML(e)}
+      <div class="mt-4">${remarksBlock(e)}</div>
+    </div>
+  </div>`;
+}
+
+/* ============================= FAMILY ============================= */
+function renderFamilyList(){
+  const app=document.getElementById('app');
+  const list=DB.family.map(f=>{ const emp=DB.employees.find(e=>e.id===f.employeeId); const co=DB.companies.find(c=>c.id===emp?.companyId); return {...f, familyId: f.familyId||f.membershipId||emp?.membershipId||'—', membershipId: f.membershipId||emp?.membershipId||'—', empName:emp?emp.firstName+' '+emp.lastName:'—', coName:co?co.name:'—'}; });
+  app.innerHTML = pageHeader('Family Members', `${list.length} family members · ${list.filter(f=>calcAge(f.dob)>=18).length} adults · ${list.filter(f=>calcAge(f.dob)<18).length} minors`, `<button class="btn btn-outline" onclick="exportTable('family')">⭳ Export</button>`) +
+  `<div class="grid sm:grid-cols-3 gap-3 mb-4">
+    <input id="fFamSearch" oninput="renderFamilyTable()" placeholder="Search name, employee, or family ID…" class="border rounded-lg px-3 py-2.5 sm:col-span-2">
+    <select id="fFamRel" onchange="renderFamilyTable()" class="border rounded-lg px-3 py-2.5"><option value="">All Relations</option>${['Spouse','Son','Daughter','Father','Mother','Brother','Sister','Guardian','Other'].map(r=>`<option>${r}</option>`).join('')}</select>
+  </div><div id="familyTableWrap"></div>`;
+  window._famAll=list; renderFamilyTable();
+}
+function renderFamilyTable(){
+  const q=(document.getElementById('fFamSearch')?.value||'').toLowerCase();
+  const rel=document.getElementById('fFamRel')?.value||'';
+  let list=window._famAll.filter(f=> (f.firstName+' '+f.lastName+f.empName+f.familyId+f.membershipId).toLowerCase().includes(q));
+  if(rel) list=list.filter(f=>f.relation===rel);
+  document.getElementById('familyTableWrap').innerHTML = list.length? card(`<table class="w-full"><thead><tr><th>Family ID</th><th>Name</th><th>Relation</th><th>Employee</th><th>Company</th><th>Age</th><th>Type</th><th></th></tr></thead><tbody class="divide-y divide-[#EEF3F9]">
+    ${list.map(f=>{ const age=calcAge(f.dob); return `<tr class="hover:bg-[#F7FAFD] dark:hover:bg-[#0F1B2D]"><td class="cursor-pointer" onclick="location.hash='#employeeDetail?id=${f.employeeId}'"><span class="font-mono text-xs font-semibold">${esc(f.familyId)}</span></td><td class="cursor-pointer" onclick="location.hash='#employeeDetail?id=${f.employeeId}'">${esc(f.firstName+' '+f.lastName)}</td><td>${esc(f.relation)}</td><td>${esc(f.empName)}</td><td>${esc(f.coName)}</td><td>${age??'—'}</td><td><span class="status-pill ${age>=18?'badge-active':'badge-new'}">${age>=18?'Adult':'Minor'}</span></td><td class="text-right no-print whitespace-nowrap"><button class="text-xs text-brand-500 font-semibold mr-2" onclick="event.stopPropagation();printFamilyCard('${f.id}')">Card</button><button class="text-xs text-brand-500 font-semibold" onclick="event.stopPropagation();showFamilyQR('${f.id}')">QR</button></td></tr>`; }).join('')}</tbody></table>`) : card(emptyState('No family members found','👨‍👩‍👧'));
+}
+function openFamilyForm(id, employeeId){
+  const f=id? DB.family.find(x=>x.id===id): null;
+  const eid=employeeId || f?.employeeId;
+  const emp=DB.employees.find(x=>x.id===eid);
+  const body=`<div class="grid sm:grid-cols-2 gap-4">
+    ${field('First Name*', inputText('ff_first', f?.firstName), true)}
+    ${field('Middle Name', inputText('ff_middle', f?.middleName), true)}
+    ${field('Last Name*', inputText('ff_last', f?.lastName), true)}
+    ${field('Relation', selectHtml('ff_rel',['Spouse','Son','Daughter','Father','Mother','Brother','Sister','Guardian','Other'], f?.relation||'Spouse'), true)}
+    ${field('Gender', selectHtml('ff_gender',['Male','Female'], f?.gender||'Male'), true)}
+    ${field('Nationality', inputText('ff_nat', f?.nationality), true)}
+    ${field('Date of Birth', inputDate('ff_dob', f?.dob), true)}
+    ${photoFieldHTML('ff', f?photoOf(f,'fam'):'')}
+    ${field('Remarks', `<textarea id="ff_remarks" rows="2" class="w-full border rounded-lg px-3 py-2.5">${esc(f?.remarks)}</textarea>`)}
+  </div>
+  <p class="text-xs text-muted mt-3">Family ID <b class="font-mono">${esc(f?.familyId|| (emp?.membershipId? emp.membershipId+'-F'+(employeeFamily(eid).length+1) : '—'))}</b> — this member's own unique ID, built from the main member's shared number <b class="font-mono">${esc(emp?.membershipId||'—')}</b> (${esc(emp?.firstName||'')} ${esc(emp?.lastName||'')}).</p>`;
+  openModal(f?'Edit Family Member':'Add Family Member', body, `<button class="btn btn-ghost" onclick="closeModal()">Cancel</button><button class="btn btn-primary" onclick="saveFamily('${id||''}','${employeeId||''}')">Save</button>`, true);
+}
+function saveFamily(id, employeeId){
+  const first=document.getElementById('ff_first').value.trim(), last=document.getElementById('ff_last').value.trim();
+  if(!first||!last){ alert('First and Last name are required.'); return; }
+  const data={ firstName:first, middleName:document.getElementById('ff_middle').value, lastName:last, relation:document.getElementById('ff_rel').value, gender:document.getElementById('ff_gender').value, nationality:document.getElementById('ff_nat').value, dob:document.getElementById('ff_dob').value, remarks:document.getElementById('ff_remarks').value };
+  if(id){ const ex=DB.family.find(x=>x.id===id); Object.assign(ex, data); applyPhotoDraft(ex,'fam'); logAction('Updated family member record'); }
+  else { const emp=DB.employees.find(x=>x.id===employeeId); const seq=DB.family.filter(x=>x.employeeId===employeeId).length+1; const nf={ id:uid('fam'), employeeId, membershipId: emp?.membershipId||'', familyId: (emp?.membershipId||'')+'-F'+seq, photo:'', ...data }; DB.family.push(nf); applyPhotoDraft(nf,'fam'); logAction('Added new family member'); }
+  saveDB(); closeModal();
+  const eid=employeeId || DB.family.find(x=>x.id===id)?.employeeId;
+  if(location.hash.startsWith('#employeeDetail')) renderEmployeeDetail(eid); else renderFamilyList();
+}
+function deleteFamily(id){
+  if(!can('delete')){ alert('Only Administrators and Supervisors can delete records.'); return; }
+  const f=DB.family.find(x=>x.id===id); if(!confirm('Delete this family member?')) return;
+  deletePhotoFor('fam',id);
+  DB.family=DB.family.filter(x=>x.id!==id); saveDB(); logAction('Deleted family member record');
+  renderEmployeeDetail(f.employeeId);
+}
+
+/* ============================= SEARCH ============================= */
+function runGlobalSearch(){ const q=document.getElementById('globalSearch').value.trim(); if(q) location.hash='#search?q='+encodeURIComponent(q); }
+function renderSearchResults(q){
+  const app=document.getElementById('app'); const ql=q.toLowerCase();
+  const companies=DB.companies.filter(c=> [c.name,c.crNumber,c.signatoryName,c.nationality,c.email,computeStatus(c)].join(' ').toLowerCase().includes(ql));
+  const employees=DB.employees.filter(e=> [e.firstName,e.lastName,e.membershipId,e.cardNumber,e.nationality].join(' ').toLowerCase().includes(ql));
+  const payments=DB.payments.filter(p=> [p.invoiceNo,p.receiptNo,String(p.amount)].join(' ').toLowerCase().includes(ql));
+  app.innerHTML = pageHeader('Search Results', `Results for "${esc(q)}"`) +
+  `<div class="space-y-6">
+    ${card(`<div class="p-5"><h3 class="font-display font-bold mb-2">Companies (${companies.length})</h3>${companies.length? companies.map(c=>rowMini(c.name, c.crNumber, computeStatus(c))).join(''):emptyState('No matching companies')}</div>`)}
+    ${card(`<div class="p-5"><h3 class="font-display font-bold mb-2">Employees (${employees.length})</h3>${employees.length? employees.map(e=>rowMini(e.firstName+' '+e.lastName, e.membershipId)).join(''):emptyState('No matching employees')}</div>`)}
+    ${card(`<div class="p-5"><h3 class="font-display font-bold mb-2">Payments (${payments.length})</h3>${payments.length? payments.map(p=>rowMini(p.invoiceNo+' / '+p.receiptNo, fmtMoney(p.amount))).join(''):emptyState('No matching payments')}</div>`)}
+  </div>`;
+}
+
+/* ============================= REPORTS ============================= */
+function renderReports(){
+  const app=document.getElementById('app');
+  const reports=[
+    {t:'Company Directory', d:'All companies with contact & status', fn:'printCompanyDirectory'},
+    {t:'Employee Report', d:'Full employee roster', fn:'printEmployeeReport'},
+    {t:'Family Report', d:'All family members with age group', fn:'printFamilyReport'},
+    {t:'Payment Report', d:'Every payment on record', fn:'printPaymentReport'},
+    {t:'Income Report', d:'Income summarized by month', fn:'printIncomeReport'},
+    {t:'Expiry Report', d:'Companies expiring soon or expired', fn:'printExpiryReport'},
+    {t:'Cancelled Membership Report', d:'All cancelled / suspended companies', fn:'printCancelledReport'},
+    {t:'Renewal Report', d:'Companies with renewal history', fn:'printRenewalReport'},
+    {t:'Birthday Report', d:'Upcoming birthdays, employees & family', fn:'printBirthdayReport'},
+  ];
+  app.innerHTML = pageHeader('Reports', 'Generate printable, exportable reports') +
+  `<div class="grid sm:grid-cols-2 lg:grid-cols-3 gap-4 mb-8">
+    ${reports.map(r=>`<div class="surface bg-white border border-[#E1E8F0] rounded-2xl p-5 shadow-card">
+      <div class="text-2xl mb-2">🖨️</div><div class="font-display font-bold">${r.t}</div><div class="text-xs text-muted mt-1 mb-4">${r.d}</div>
+      <button class="btn btn-outline text-sm w-full justify-center" onclick="${r.fn}()">Generate & Print</button>
+    </div>`).join('')}
+  </div>
+  <div class="mb-3"><h3 class="font-display font-bold">Per-Company Documents</h3><p class="text-muted text-sm">Open any company to print its Profile or Membership Certificate, or open any employee to print their Membership Card.</p></div>`;
+}
+function reportShell(title, subtitle, bodyHtml){
+  return `<div style="font-family:Arial,sans-serif; color:#10233F;">
+    <div style="display:flex; justify-content:space-between; align-items:center; border-bottom:3px solid #1B5FA8; padding-bottom:12px; margin-bottom:16px;">
+      <div style="display:flex;align-items:center;gap:12px;">${DB.settings.logo?`<img src="${DB.settings.logo}" style="height:46px;max-width:130px;object-fit:contain">`:''}<div><div style="font-weight:800; font-size:20px; color:#0B2545;">${esc(DB.settings.orgName)}</div><div style="font-size:12px; color:#5B7089;">${subtitle||''}</div></div></div>
+      <div style="text-align:right; font-size:11px; color:#5B7089;">Generated ${fmtDate(todayStr())}<br>by ${esc(currentUser().name)}</div>
+    </div>
+    <h2 style="font-size:16px; margin:0 0 12px;">${title}</h2>
+    ${bodyHtml}
+  </div>`;
+}
+function reportTable(headers, rows){
+  return `<table style="width:100%; border-collapse:collapse; font-size:12px;">
+    <thead><tr>${headers.map(h=>`<th style="text-align:left; border-bottom:2px solid #0B2545; padding:6px 8px; color:#0B2545;">${h}</th>`).join('')}</tr></thead>
+    <tbody>${rows.map(r=>`<tr>${r.map(c=>`<td style="padding:6px 8px; border-bottom:1px solid #E1E8F0;">${c}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
+}
+function printHTML(html, pageCss){
+  let ps=document.getElementById('pageStyle');
+  if(!ps){ ps=document.createElement('style'); ps.id='pageStyle'; document.head.appendChild(ps); }
+  ps.textContent=pageCss||'';
+  document.getElementById('printArea').innerHTML=html;
+  setTimeout(()=>window.print(),80);
+}
+
+function printCompanyDirectory(){
+  const rows=DB.companies.map(c=>[esc(c.name), esc(c.crNumber), esc(c.industry), esc(c.telephone), esc(c.email), computeStatus(c)]);
+  printHTML(reportShell('Company Directory','All registered companies', reportTable(['Company','CR Number','Industry','Telephone','Email','Status'], rows)));
+}
+function printEmployeeReport(){
+  const rows=DB.employees.map(e=>{ const c=DB.companies.find(x=>x.id===e.companyId); return [e.membershipId, esc(e.firstName+' '+e.lastName), esc(c?.name), esc(e.department), esc(e.nationality), calcAge(e.dob)]; });
+  printHTML(reportShell('Employee Report','Full employee roster', reportTable(['Membership ID','Name','Company','Department','Nationality','Age'], rows)));
+}
+function printFamilyReport(){
+  const rows=DB.family.map(f=>{ const e=DB.employees.find(x=>x.id===f.employeeId); const age=calcAge(f.dob); return [esc(f.familyId||f.membershipId||e?.membershipId||'—'), esc(f.membershipId||e?.membershipId||'—'), esc(f.firstName+' '+f.lastName), esc(f.relation), esc(e?e.firstName+' '+e.lastName:'—'), age, age>=18?'Adult':'Minor']; });
+  printHTML(reportShell('Family Report','All family members on record', reportTable(['Family ID','Shared Base ID','Name','Relation','Employee','Age','Type'], rows)));
+}
+function printPaymentReport(){
+  const rows=DB.payments.map(p=>{ const c=DB.companies.find(x=>x.id===p.companyId); return [fmtDate(p.date), esc(c?.name), fmtMoney(p.amount), esc(p.method), esc(p.invoiceNo), esc(p.receiptNo)]; });
+  printHTML(reportShell('Payment Report','All recorded payments', reportTable(['Date','Company','Amount','Method','Invoice','Receipt'], rows)+`<div style="text-align:right;margin-top:10px;font-weight:700;">Total: ${fmtMoney(DB.payments.reduce((s,p)=>s+Number(p.amount||0),0))}</div>`));
+}
+function printIncomeReport(){
+  const map={}; DB.payments.forEach(p=>{ const m=p.date.slice(0,7); map[m]=(map[m]||0)+Number(p.amount||0); });
+  const rows=Object.entries(map).sort((a,b)=>a[0].localeCompare(b[0])).map(([m,v])=>[m, fmtMoney(v)]);
+  printHTML(reportShell('Income Report','Income summarized by month', reportTable(['Month','Income'], rows)));
+}
+function printExpiryReport(){
+  const rows=DB.companies.filter(c=>{ const d=daysBetween(todayStr(),c.membershipExpiry); return d<=60; }).sort((a,b)=>a.membershipExpiry.localeCompare(b.membershipExpiry)).map(c=>[esc(c.name), fmtDate(c.membershipExpiry), daysBetween(todayStr(),c.membershipExpiry), computeStatus(c)]);
+  printHTML(reportShell('Expiry Report','Companies expiring within 60 days or already expired', reportTable(['Company','Expiry Date','Days Remaining','Status'], rows)));
+}
+function printCancelledReport(){
+  const rows=DB.companies.filter(c=>['Cancelled','Suspended'].includes(computeStatus(c))).map(c=>[esc(c.name), computeStatus(c), fmtDate(c.lastUpdated)]);
+  printHTML(reportShell('Cancelled Membership Report','Cancelled and suspended companies', reportTable(['Company','Status','Last Updated'], rows)));
+}
+function printRenewalReport(){
+  const rows=DB.companies.filter(c=>c.lastRenewedDate).map(c=>[esc(c.name), fmtDate(c.lastRenewedDate), fmtDate(c.membershipExpiry)]);
+  printHTML(reportShell('Renewal Report','Companies with a renewal on record', reportTable(['Company','Renewed On','New Expiry'], rows)));
+}
+function printBirthdayReport(){
+  const all=[...DB.employees.map(e=>({name:e.firstName+' '+e.lastName, dob:e.dob, type:'Employee'})), ...DB.family.map(f=>({name:f.firstName+' '+f.lastName, dob:f.dob, type:'Family'}))].filter(x=>x.dob).sort((a,b)=>a.dob.slice(5).localeCompare(b.dob.slice(5)));
+  const rows=all.map(p=>[esc(p.name), p.type, fmtDate(p.dob), p.dob.slice(5)]);
+  printHTML(reportShell('Birthday Report','All employees and family members, sorted by birthday', reportTable(['Name','Type','Date of Birth','MM-DD'], rows)));
+}
+function printCompanyProfile(id){
+  const c=DB.companies.find(x=>x.id===id);
+  const body=`<div style="display:grid; grid-template-columns:1fr 1fr; gap:16px; font-size:13px;">
+    <div>${['Company','CR Number','Industry','Address','Telephone','Mobile','Email'].map((l,i)=>`<div style="margin-bottom:6px;"><b>${l}:</b> ${esc([c.name,c.crNumber,c.industry,c.address,c.telephone,c.mobile,c.email][i])}</div>`).join('')}</div>
+    <div>${['Signatory','Position','Membership Type','Start Date','Expiry Date','Status','Total Paid'].map((l,i)=>`<div style="margin-bottom:6px;"><b>${l}:</b> ${esc([c.signatoryName,c.signatoryPosition,c.membershipType,fmtDate(c.membershipStart),fmtDate(c.membershipExpiry),computeStatus(c),fmtMoney(totalPaid(c.id))][i])}</div>`).join('')}</div>
+  </div>
+  <h3 style="margin-top:20px; font-size:14px;">Employees</h3>
+  ${reportTable(['Membership ID','Name','Department'], companyEmployees(c.id).map(e=>[e.membershipId, esc(e.firstName+' '+e.lastName), esc(e.department)]))}`;
+  printHTML(reportShell('Company Profile — '+c.name, c.companyId, body));
+}
+function printCertificate(id){
+  const c=DB.companies.find(x=>x.id===id);
+  const body=`<div style="border:6px double #1B5FA8; padding:40px; text-align:center; margin-top:10px;">
+    <div style="font-size:12px; letter-spacing:3px; color:#5B7089;">CERTIFICATE OF MEMBERSHIP</div>
+    <div style="font-size:26px; font-weight:800; color:#0B2545; margin:16px 0;">${esc(c.name)}</div>
+    <div style="font-size:13px; color:#10233F;">is a registered <b>${esc(c.membershipType)}</b> member in good standing</div>
+    <div style="margin:20px 0; font-size:13px;">Membership Period: <b>${fmtDate(c.membershipStart)}</b> to <b>${fmtDate(c.membershipExpiry)}</b></div>
+    <div style="display:flex; justify-content:space-between; margin-top:50px; font-size:12px;">
+      <div>____________________<br>Authorized Signatory</div>
+      <div>____________________<br>Membership ID: ${esc(c.companyId)}</div>
+    </div>
+  </div>`;
+  printHTML(reportShell('Membership Certificate', '', body));
+}
+function showQR(employeeId){
+  const e=DB.employees.find(x=>x.id===employeeId); const c=DB.companies.find(x=>x.id===e.companyId);
+  if(!(window.LIBS_OK && window.LIBS_OK.qrcode)){ alert('QR code generation is unavailable right now — the QR library could not be loaded (check the notice banner at the top of the page).'); return; }
+  openModal('QR Code — '+e.firstName+' '+e.lastName, `<div class="flex flex-col items-center"><div id="qrModalBox" class="p-3 bg-white rounded-xl border"></div><p class="text-xs text-muted mt-3 text-center">Scanning opens this employee's profile.<br>Encodes Membership ID, name, company & expiry.</p></div>`,
+    `<button class="btn btn-ghost" onclick="closeModal()">Close</button>`);
+  setTimeout(()=> new QRCode(document.getElementById('qrModalBox'), { text: location.origin+location.pathname+'#employeeDetail?id='+e.id, width:180, height:180, correctLevel:QRCode.CorrectLevel.M }),10);
+}
+function showFamilyQR(famId){
+  const f=DB.family.find(x=>x.id===famId); const e=DB.employees.find(x=>x.id===f.employeeId);
+  const famNo = f.familyId || (f.membershipId||e?.membershipId)+'-F1';
+  if(!(window.LIBS_OK && window.LIBS_OK.qrcode)){ alert('QR code generation is unavailable right now — the QR library could not be loaded (check the notice banner at the top of the page).'); return; }
+  openModal('QR Code — '+f.firstName+' '+f.lastName, `<div class="flex flex-col items-center"><div id="qrModalBox" class="p-3 bg-white rounded-xl border"></div><p class="text-xs text-muted mt-3 text-center">Family ID <b class="font-mono">${esc(famNo)}</b><br>Encodes name, relation, main member & company.</p></div>`,
+    `<button class="btn btn-ghost" onclick="closeModal()">Close</button>`);
+  setTimeout(()=> new QRCode(document.getElementById('qrModalBox'), { text: location.origin+location.pathname+'#employeeDetail?id='+f.employeeId, width:180, height:180, correctLevel:QRCode.CorrectLevel.M }),10);
+}
+
+/* ============================= EXPORT ============================= */
+function exportTable(type){
+  let rows=[], filename=type;
+  if(type==='companies') rows=DB.companies.map(c=>({ CompanyID:c.companyId, Name:c.name, CR:c.crNumber, Industry:c.industry, Telephone:c.telephone, Email:c.email, Status:computeStatus(c), Expiry:c.membershipExpiry, TotalPaid:totalPaid(c.id) }));
+  if(type==='employees') rows=DB.employees.map(e=>({ MembershipID:e.membershipId, Name:e.firstName+' '+e.lastName, Company:DB.companies.find(c=>c.id===e.companyId)?.name, Department:e.department, Nationality:e.nationality, Age:calcAge(e.dob) }));
+  if(type==='family') rows=DB.family.map(f=>({ FamilyID:f.familyId||f.membershipId||DB.employees.find(e=>e.id===f.employeeId)?.membershipId, SharedBaseID:f.membershipId||DB.employees.find(e=>e.id===f.employeeId)?.membershipId, Name:f.firstName+' '+f.lastName, Relation:f.relation, Employee:DB.employees.find(e=>e.id===f.employeeId)?.firstName+' '+DB.employees.find(e=>e.id===f.employeeId)?.lastName, Age:calcAge(f.dob), Type:calcAge(f.dob)>=18?'Adult':'Minor' }));
+  if(type==='payments') rows=DB.payments.map(p=>({ Date:p.date, Company:DB.companies.find(c=>c.id===p.companyId)?.name, Amount:p.amount, Method:p.method, Invoice:p.invoiceNo, Receipt:p.receiptNo }));
+  if(!rows.length){ alert('Nothing to export.'); return; }
+  if(!(window.LIBS_OK && window.LIBS_OK.xlsx)){ alert('Excel export is unavailable right now — the export library could not be loaded (check the notice banner at the top of the page).'); return; }
+  const ws=XLSX.utils.json_to_sheet(rows); const wb=XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb,ws,'Data');
+  XLSX.writeFile(wb, filename+'_'+todayStr()+'.xlsx');
+  logAction('Exported '+type+' to Excel');
+}
+
+/* ============================= USERS ============================= */
+/* ============================= SETTINGS ============================= */
+function renderSettings(){
+  const app=document.getElementById('app'); const u=currentUser();
+  app.innerHTML = pageHeader('Settings', 'Account, appearance and system information') +
+  `<div class="grid lg:grid-cols-2 gap-5">
+    ${can('manageUsers')?cloudCard():''}
+    ${can('configure')?orgSetupCard()+idNumberingCard():''}
+    ${card(`<div class="p-5"><h3 class="font-display font-bold mb-3">Your Account</h3>${infoRow('Name', u.name)}${infoRow('Username', u.username)}${infoRow('Role', u.role)}</div>`)}
+    ${card(`<div class="p-5"><h3 class="font-display font-bold mb-3">Appearance</h3><div class="flex items-center justify-between"><span class="text-sm">Dark mode</span><button class="btn btn-outline" onclick="toggleTheme()">Toggle Theme</button></div></div>`)}
+    ${card(`<div class="p-5"><h3 class="font-display font-bold mb-3">System Summary</h3>${infoRow('Companies', DB.companies.length)}${infoRow('Employees', DB.employees.length)}${infoRow('Family Members', DB.family.length)}${infoRow('Payments Recorded', DB.payments.length)}${infoRow('Next Membership Sequence', formatMembershipId((DB.settings.membershipSeq||0)+1))}${infoRow('App Build', '2026-12-22-cloud1')}</div>`)}
+    ${card(`<div class="p-5"><h3 class="font-display font-bold mb-3">Data & Backup</h3><p class="text-xs text-muted mb-3">Every change is saved automatically to your Firebase cloud database and shared with all staff at once. Download a backup file now and then as an extra safety copy.</p>
+      <div class="flex gap-2 flex-wrap"><button class="btn btn-outline" onclick="downloadBackup()">⭳ Download Backup (.json)</button><label class="btn btn-outline cursor-pointer">⭱ Restore Backup<input type="file" accept=".json" class="hidden" onchange="restoreBackup(event)"></label></div></div>`)}
+  </div>
+  ${can('resetData')?'<div class="mt-5">'+resetCard()+'</div>':''}
+  <div class="mt-5">${card(`<div class="p-5"><h3 class="font-display font-bold mb-3">Audit Log — Recent Activity</h3><div class="max-h-80 overflow-y-auto">${DB.auditLog.slice(0,60).map(l=>`<div class="text-sm py-1.5 border-b border-[#EEF3F9] dark:border-[#1E3050] last:border-0"><span class="text-muted text-xs">${new Date(l.ts).toLocaleString()}</span> — <b>${esc(l.user)}</b> ${esc(l.action)}</div>`).join('')}</div></div>`)}</div>`;
+  if(can('configure')) idPreview();
+}
+function downloadBackup(){
+  const blob=new Blob([JSON.stringify(Object.assign({},DB,{__photos:PHOTOS}),null,2)],{type:'application/json'});
+  const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download='cms-backup-'+todayStr()+'.json'; a.click();
+  logAction('Downloaded full data backup');
+}
+function restoreBackup(ev){
+  const file=ev.target.files[0]; ev.target.value=''; if(!file) return;
+  if(!can('resetData')){ alert('Only an Administrator can restore a backup.'); return; }
+  const reader=new FileReader();
+  reader.onload=async()=>{
+    try{
+      const data=JSON.parse(reader.result);
+      if(!data.companies||!data.employees){ alert('This file does not look like a valid backup.'); return; }
+      if(!confirm('This will replace ALL data in the cloud database with the backup, for every user. Continue?')) return;
+      const ph=data.__photos||{}, st=data.settings||{}, keepTpl=DB.settings.cardTemplates;
+      await clearIdReservations();
+      DB.companies=data.companies||[]; DB.employees=data.employees||[]; DB.family=data.family||[]; DB.payments=data.payments||[];
+      Object.keys(st).forEach(k=>{ if(k!=='cardTemplate' && k!=='cardTemplates') DB.settings[k]=st[k]; });
+      if(st.cardTemplates && st.cardTemplates.length) DB.settings.cardTemplates=st.cardTemplates;
+      else if(st.cardTemplate){ DB.settings.cardTemplate=st.cardTemplate; DB.settings.cardTemplates=[]; }
+      else DB.settings.cardTemplates=keepTpl;
+      await restorePhotos(ph);
+      ensureSettings(); saveDB(); applyBranding(); logAction('Restored data from backup file'); route(); toast('Backup restored');
+    }catch(e){ alert('Could not read this backup file.'); }
+  };
+  reader.readAsText(file);
+}
+
+/* ============================= BRANDING / ID NUMBERING / CARD DESIGNER / RESET ============================= */
+function toast(msg){
+  const t=document.createElement('div'); t.textContent=msg;
+  t.style.cssText='position:fixed;bottom:22px;left:50%;transform:translateX(-50%);background:#0B2545;color:#fff;padding:10px 18px;border-radius:10px;font-size:14px;z-index:99999;box-shadow:0 6px 20px rgba(0,0,0,.25);font-family:Inter,sans-serif';
+  document.body.appendChild(t); setTimeout(()=>t.remove(),2800);
+}
+
+const CARD_W=513, CARD_H=324;
+const CARD_FONTS=['Inter','Sora','Montserrat','Poppins','Roboto','Playfair Display','IBM Plex Mono','Cairo','Arial','Georgia'];
+
+function defaultFront(){
+  const W='#ffffff', L='#BFD7F2';
+  return { bg:null, fill:null, fields:{
+    logo:{label:'Logo', type:'img', x:22, y:20, w:56, visible:true},
+    photo:{label:'Member photo', type:'img', x:392, y:24, w:96, visible:true},
+    orgName:{label:'Organization name', x:88, y:32, size:15, font:'Sora', color:W, bold:true, visible:true},
+    cardTitle:{label:'Card title', x:24, y:92, size:11, font:'Inter', color:L, bold:true, visible:true},
+    companyName:{label:'Member company', x:24, y:118, size:15, font:'Sora', color:W, bold:true, visible:true},
+    memberName:{label:'Member name', x:24, y:168, size:24, font:'Sora', color:W, bold:true, visible:true},
+    role:{label:'Position / relation', x:24, y:204, size:13, font:'Inter', color:L, bold:false, visible:true},
+    memberId:{label:'Membership ID', x:24, y:262, size:17, font:'IBM Plex Mono', color:W, bold:true, visible:true},
+    expiry:{label:'Expiry date', x:24, y:292, size:12, font:'Inter', color:L, bold:false, visible:true},
+    cardNumber:{label:'Card number', x:300, y:292, size:11, font:'IBM Plex Mono', color:L, bold:false, visible:false},
+    qr:{label:'QR code', type:'img', x:392, y:196, w:100, visible:true}
+  }};
+}
+function defaultBack(){
+  const D='#10233F', M='#5B7089';
+  const hid=(label,x,y,size,font,color,bold)=>({label,x,y,size,font,color,bold,visible:false});
+  return { bg:null, fill:'#F4F7FB', fields:{
+    logo:{label:'Logo', type:'img', x:22, y:18, w:44, visible:true},
+    photo:{label:'Member photo', type:'img', x:392, y:24, w:96, visible:false},
+    orgName:{label:'Organization name', x:76, y:28, size:14, font:'Sora', color:D, bold:true, visible:true},
+    cardTitle:hid('Card title',24,70,11,'Inter',M,true),
+    companyName:hid('Member company',24,96,14,'Sora',D,true),
+    memberName:hid('Member name',24,126,18,'Sora',D,true),
+    role:hid('Position / relation',24,152,12,'Inter',M,false),
+    memberId:{label:'Membership ID', x:24, y:262, size:14, font:'IBM Plex Mono', color:D, bold:true, visible:true},
+    expiry:{label:'Expiry date', x:24, y:288, size:11, font:'Inter', color:M, bold:false, visible:true},
+    cardNumber:hid('Card number',300,288,11,'IBM Plex Mono',M,false),
+    qr:{label:'QR code', type:'img', x:392, y:196, w:100, visible:false},
+    c_terms:{label:'Text', custom:true, text:'This card is the property of the issuing organization and is non-transferable. If found, please return it to us.', x:24, y:80, w:340, size:11, font:'Inter', color:D, bold:false, visible:true},
+    c_contact:{label:'Text', custom:true, text:'Tel: +974 0000 0000  ·  info@example.com', x:24, y:150, w:340, size:11, font:'Inter', color:M, bold:false, visible:true},
+    c_sign:{label:'Text', custom:true, text:'Authorized signature: ______________________', x:24, y:206, w:340, size:11, font:'Inter', color:D, bold:false, visible:true}
+  }};
+}
+function defaultFill(side){ return side==='back' ? '#F4F7FB' : null; }
+function newTemplate(name){ return { id:uid('tpl'), name, group:'__none', front:defaultFront(), back:defaultBack() }; }
+function groupOptions(cur){
+  const g=[...(DB.settings.memberGroups||['Standard'])];
+  if(cur && !g.includes(cur)) g.push(cur);
+  return g;
+}
+
+function ensureSettings(){
+  const s=DB.settings=DB.settings||{};
+  const d={ orgName:'Corporate Membership System', logo:'', idPrefix:'CM', idUseYear:true, idDigits:6, membershipSeq:0, printMode:'card' };
+  let ch=false;
+  Object.keys(d).forEach(k=>{ if(s[k]===undefined){ s[k]=d[k]; ch=true; } });
+  if(!s.cardTemplates || !s.cardTemplates.length){
+    const old=s.cardTemplate;
+    s.cardTemplates=[{ id:'tpl_default', name:'Default', group:'', order:0,
+      front: old? { bg:old.bg||null, fill:null, fields:old.fields } : defaultFront(), back:defaultBack() }];
+    ch=true;
+  }
+  if(s.cardTemplate){ delete s.cardTemplate; ch=true; }
+  if(!s.memberGroups){
+    const g=['Standard','Premium'];
+    (DB.companies||[]).forEach(c=>{ if(c.membershipType && !g.includes(c.membershipType)) g.push(c.membershipType); });
+    s.memberGroups=g; ch=true;
+  }
+  s.cardTemplates.forEach(t=>{
+    if(!t.front){ t.front=defaultFront(); ch=true; }
+    if(!t.back){ t.back=defaultBack(); ch=true; }
+    if(t.group===undefined){ t.group='__none'; ch=true; }
+    if(!t.front.fields.photo){ t.front.fields.photo=defaultFront().fields.photo; ch=true; }
+    if(!t.back.fields.photo){ t.back.fields.photo=defaultBack().fields.photo; ch=true; }
+  });
+  if(ch) saveDB();
+}
+
+/* ---------- ID numbering ---------- */
+function formatMembershipId(seq, s){
+  s=s||DB.settings;
+  const prefix=s.idPrefix||'CM';
+  return prefix+(s.idUseYear? '-'+new Date().getFullYear(): '')+'-'+String(seq).padStart(Number(s.idDigits)||6,'0');
+}
+function generateMembershipId(){
+  let seq=(DB.settings.membershipSeq||0)+1, id=formatMembershipId(seq);
+  while(DB.employees.some(e=>e.membershipId===id)){ seq++; id=formatMembershipId(seq); }
+  DB.settings.membershipSeq=seq;
+  return id;
+}
+function uniqueCardNumber(seq){
+  let n=100000+(Number(seq)||0);
+  while(DB.employees.some(e=>e.cardNumber==='CARD-'+n)) n++;
+  return 'CARD-'+n;
+}
+function idNumberingCard(){
+  const s=DB.settings;
+  return card(`<div class="p-5">
+    <h3 class="font-display font-bold mb-1">ID Numbering</h3>
+    <p class="text-xs text-muted mb-4">Design how new Membership IDs look and where they start. Existing IDs never change, and the same ID is never issued twice.</p>
+    <div class="grid grid-cols-2 gap-3 mb-3">
+      <div><label class="text-xs font-semibold text-muted block mb-1">Prefix</label><input id="idn_prefix" value="${esc(s.idPrefix)}" maxlength="8" oninput="idPreview()" class="w-full border rounded-lg px-3 py-2.5 font-mono uppercase"></div>
+      <div><label class="text-xs font-semibold text-muted block mb-1">Number of digits</label><select id="idn_digits" onchange="idPreview()" class="w-full border rounded-lg px-3 py-2.5">${[3,4,5,6,7,8,9,10].map(n=>`<option ${n==s.idDigits?'selected':''}>${n}</option>`).join('')}</select></div>
+      <div><label class="text-xs font-semibold text-muted block mb-1">Next number to issue</label><input id="idn_next" type="number" min="1" value="${(s.membershipSeq||0)+1}" oninput="idPreview()" class="w-full border rounded-lg px-3 py-2.5"></div>
+      <div class="flex items-end"><label class="flex items-center gap-2 text-sm pb-2.5"><input id="idn_year" type="checkbox" ${s.idUseYear?'checked':''} onchange="idPreview()"> Include the year</label></div>
+    </div>
+    <div class="rounded-lg bg-[#EAF2FC] dark:bg-[#0F2440] p-3 mb-4 text-sm">Next employee ID: <b class="font-mono" id="idn_preview"></b>
+      <div class="text-xs text-muted mt-1">Family members get -F1, -F2… added (e.g. <span id="idn_fam" class="font-mono"></span>)</div></div>
+    <button class="btn btn-primary" onclick="saveIdSettings()">Save numbering</button>
+  </div>`);
+}
+function idReadForm(){
+  const prefix=(document.getElementById('idn_prefix').value||'').toUpperCase().replace(/[^A-Z0-9]/g,'');
+  return { idPrefix:prefix||'CM', idUseYear:document.getElementById('idn_year').checked, idDigits:Number(document.getElementById('idn_digits').value)||6,
+           next:Math.max(1,parseInt(document.getElementById('idn_next').value)||1) };
+}
+function idPreview(){
+  if(!document.getElementById('idn_preview')) return;
+  const f=idReadForm(); const id=formatMembershipId(f.next, f);
+  document.getElementById('idn_preview').textContent=id;
+  document.getElementById('idn_fam').textContent=id+'-F1';
+}
+function saveIdSettings(){
+  const f=idReadForm();
+  DB.settings.idPrefix=f.idPrefix; DB.settings.idUseYear=f.idUseYear; DB.settings.idDigits=f.idDigits; DB.settings.membershipSeq=f.next-1;
+  saveDB(); logAction('Changed ID numbering format — next ID '+formatMembershipId(f.next));
+  document.getElementById('idn_prefix').value=f.idPrefix; document.getElementById('idn_next').value=f.next; idPreview();
+  toast('ID numbering saved');
+}
+
+/* ---------- Organization name & logo ---------- */
+function logoPreviewHTML(src){ return src? `<img src="${src}" style="max-width:100%;max-height:100%;object-fit:contain">` : `<span class="text-xs text-muted">No logo</span>`; }
+function orgSetupCard(){
+  window._orgLogo=DB.settings.logo||'';
+  return card(`<div class="p-5">
+    <h3 class="font-display font-bold mb-1">Organization Setup</h3>
+    <p class="text-xs text-muted mb-4">Your name and logo appear in the menu, login screen, reports and on ID cards.</p>
+    <label class="text-xs font-semibold text-muted block mb-1">Organization name</label>
+    <input id="org_name" value="${esc(DB.settings.orgName)}" class="w-full border rounded-lg px-3 py-2.5 mb-4">
+    <label class="text-xs font-semibold text-muted block mb-1">Logo</label>
+    <div class="flex items-center gap-3 mb-4">
+      <div id="org_logo_prev" class="w-20 h-20 rounded-xl border flex items-center justify-center bg-white overflow-hidden">${logoPreviewHTML(window._orgLogo)}</div>
+      <div class="flex flex-col gap-2">
+        <label class="btn btn-outline cursor-pointer text-sm">⭱ Upload logo<input type="file" accept="image/*" class="hidden" onchange="uploadLogo(event)"></label>
+        <button class="btn btn-ghost text-sm" onclick="clearLogo()">Remove logo</button>
+      </div>
+    </div>
+    <button class="btn btn-primary" onclick="saveOrg()">Save organization details</button>
+  </div>`);
+}
+function readImage(file, maxW, mime, quality){
+  return new Promise((resolve,reject)=>{
+    const fr=new FileReader();
+    fr.onerror=()=>reject(new Error('read'));
+    fr.onload=()=>{
+      const img=new Image();
+      img.onerror=()=>reject(new Error('decode'));
+      img.onload=()=>{
+        const sc=Math.min(1, maxW/img.width);
+        const cv=document.createElement('canvas'); cv.width=Math.max(1,Math.round(img.width*sc)); cv.height=Math.max(1,Math.round(img.height*sc));
+        const ctx=cv.getContext('2d');
+        if(mime==='image/jpeg'){ ctx.fillStyle='#fff'; ctx.fillRect(0,0,cv.width,cv.height); }
+        ctx.drawImage(img,0,0,cv.width,cv.height);
+        resolve(cv.toDataURL(mime, quality));
+      };
+      img.src=fr.result;
+    };
+    fr.readAsDataURL(file);
+  });
+}
+function uploadLogo(ev){
+  const file=ev.target.files[0]; if(!file) return;
+  readImage(file,400,'image/png').then(d=>{ window._orgLogo=d; document.getElementById('org_logo_prev').innerHTML=logoPreviewHTML(d); })
+    .catch(()=>alert('Could not read that image. Please choose a PNG, JPG or SVG file.'));
+  ev.target.value='';
+}
+function clearLogo(){ window._orgLogo=''; document.getElementById('org_logo_prev').innerHTML=logoPreviewHTML(''); }
+function saveOrg(){
+  const name=document.getElementById('org_name').value.trim();
+  if(!name){ alert('Please enter the organization name.'); return; }
+  const old={n:DB.settings.orgName, l:DB.settings.logo};
+  DB.settings.orgName=name; DB.settings.logo=window._orgLogo||'';
+  if(!saveDB()){ DB.settings.orgName=old.n; DB.settings.logo=old.l; return; }
+  applyBranding(); logAction('Updated organization name/logo'); toast('Organization details saved');
+}
+function applyBranding(){
+  const s=DB.settings||{};
+  document.title=s.orgName||'Membership System';
+  if(window.__ME){ try{ localStorage.setItem('cms_brand',JSON.stringify({orgName:s.orgName,logo:s.logo})); }catch(e){} }
+  const nm=document.getElementById('brandName'); if(nm) nm.textContent=s.orgName||'';
+  const lt=document.getElementById('loginTitle'); if(lt) lt.textContent=s.orgName||'';
+  ['brandLogo','loginLogo'].forEach(id=>{
+    const el=document.getElementById(id); if(!el) return;
+    if(!el.dataset.def) el.dataset.def=el.innerHTML;
+    if(s.logo){ el.innerHTML=`<img src="${s.logo}" style="width:100%;height:100%;object-fit:contain;border-radius:inherit">`; el.style.background='#fff'; el.style.padding='3px'; }
+    else { el.innerHTML=el.dataset.def; el.style.background=''; el.style.padding=''; }
+  });
+}
+
+/* ---------- Card rendering (shared by widget, print and designer) ---------- */
+const _qrCache={};
+function makeQR(text,size){
+  if(!(window.LIBS_OK && window.LIBS_OK.qrcode) || !text) return '';
+  const k=size+'|'+text; if(_qrCache[k]) return _qrCache[k];
+  try{
+    const g=document.createElement('div');
+    new QRCode(g,{ text, width:size, height:size, correctLevel:QRCode.CorrectLevel.M });
+    const cv=g.querySelector('canvas'); const src=cv? cv.toDataURL('image/png'): '';
+    if(src) _qrCache[k]=src; return src;
+  }catch(e){ return ''; }
+}
+function cardDataEmployee(e){
+  const c=DB.companies.find(x=>x.id===e.companyId)||{};
+  return { cardTitle:'MEMBERSHIP CARD', orgName:DB.settings.orgName, companyName:c.name||'', memberName:e.firstName+' '+e.lastName, role:e.position||'',
+    memberId:e.membershipId, expiry:'Expires '+fmtDate(c.membershipExpiry), cardNumber:e.cardNumber||'', photo:photoOf(e,'emp'),
+    qrText:JSON.stringify({id:e.membershipId,name:e.firstName+' '+e.lastName,company:c.name,expiry:c.membershipExpiry}) };
+}
+function cardDataFamily(f){
+  const e=DB.employees.find(x=>x.id===f.employeeId)||{}; const c=DB.companies.find(x=>x.id===e.companyId)||{};
+  const famNo=f.familyId||((f.membershipId||e.membershipId||'')+'-F1');
+  return { cardTitle:'FAMILY MEMBER CARD', orgName:DB.settings.orgName, companyName:c.name||'', memberName:f.firstName+' '+f.lastName,
+    role:f.relation+' of '+(e.firstName||'')+' '+(e.lastName||''), memberId:famNo, expiry:'Expires '+fmtDate(c.membershipExpiry), cardNumber:'', photo:photoOf(f,'fam'),
+    qrText:JSON.stringify({familyId:famNo,name:f.firstName+' '+f.lastName,relation:f.relation,ofEmployee:(e.firstName||'')+' '+(e.lastName||''),company:c.name,expiry:c.membershipExpiry}) };
+}
+function sampleCardData(mode, group){
+  let emps=DB.employees;
+  if(group && group!=='__none'){
+    const cids=DB.companies.filter(c=>c.membershipType===group).map(c=>c.id);
+    const m=DB.employees.filter(e=>cids.includes(e.companyId)); if(m.length) emps=m;
+  }
+  const e=emps[0];
+  if(mode==='family'){
+    const f=(e && DB.family.find(x=>x.employeeId===e.id)) || DB.family[0];
+    if(f) return cardDataFamily(f);
+  } else if(e) return cardDataEmployee(e);
+  const id=formatMembershipId(1);
+  return { cardTitle: mode==='family'?'FAMILY MEMBER CARD':'MEMBERSHIP CARD', orgName:DB.settings.orgName, companyName:'Sample Company LLC', memberName:'Sample Member',
+    role: mode==='family'?'Spouse of Sample Member':'Manager', memberId: mode==='family'? id+'-F1': id, expiry:'Expires 31 Dec '+(new Date().getFullYear()+1), cardNumber:'CARD-100001', qrText:'SAMPLE' };
+}
+function renderCardHTML(side, data, edit){
+  const bg = side.bg ? `background:url('${side.bg}') center/cover no-repeat;`
+    : (side.fill ? `background:${side.fill};` : 'background:radial-gradient(120% 140% at 100% 0%, #1B5FA8 0%, #0B2545 60%, #071730 100%);');
+  let html='';
+  Object.entries(side.fields).forEach(([k,f])=>{
+    if(!f.visible) return;
+    const pos=`position:absolute;left:${f.x}px;top:${f.y}px;`;
+    const attr= edit? ` class="cf" data-key="${k}" draggable="false"` : '';
+    if(k==='logo'){
+      const src=DB.settings.logo;
+      if(src) html+=`<img${attr} src="${src}" style="${pos}width:${f.w}px;height:auto;max-height:${Math.round(f.w*1.2)}px;object-fit:contain">`;
+      else if(edit) html+=`<div${attr} style="${pos}width:${f.w}px;height:${Math.round(f.w*.7)}px;border:2px dashed rgba(120,140,170,.9);color:#5B7089;font:600 11px Inter,sans-serif;display:flex;align-items:center;justify-content:center">LOGO</div>`;
+    } else if(k==='photo'){
+      const src=data.photo, h=f.h||Math.round(f.w*1.25), rad=f.radius===undefined?6:f.radius;
+      const bd= f.border===false? 'none' : '2px solid '+(f.borderColor||'#ffffff');
+      const ps=`${pos}width:${f.w}px;height:${h}px;border-radius:${rad}px;border:${bd};box-sizing:border-box;`;
+      if(src) html+=`<img${attr} src="${src}" style="${ps}object-fit:cover;object-position:center 25%">`;
+      else if(edit) html+=`<div${attr} style="${ps}border:2px dashed rgba(120,140,170,.9);color:#5B7089;font:600 11px Inter,sans-serif;display:flex;align-items:center;justify-content:center;background:rgba(255,255,255,.35)">PHOTO</div>`;
+    } else if(k==='qr'){
+      const src=makeQR(data.qrText, 240);
+      if(src) html+=`<img${attr} src="${src}" style="${pos}width:${f.w}px;height:${f.w}px;background:#fff;padding:4px;box-sizing:border-box;border-radius:6px">`;
+      else if(edit) html+=`<div${attr} style="${pos}width:${f.w}px;height:${f.w}px;background:#fff;border:1px solid #ccd;border-radius:6px;color:#0B2545;font:700 12px Inter,sans-serif;display:flex;align-items:center;justify-content:center">QR</div>`;
+    } else if(f.custom){
+      html+=`<div${attr} style="${pos}width:${f.w||260}px;text-align:${f.align||'left'};font-family:'${f.font}',sans-serif;font-size:${f.size}px;color:${f.color};font-weight:${f.bold?700:400};white-space:pre-wrap;line-height:1.3">${esc(f.text||'')}</div>`;
+    } else {
+      const txt=data[k]||(edit? '['+f.label+']':'');
+      const box=f.bw? `width:${f.bw}px;text-align:${f.align||'left'};overflow:hidden;text-overflow:ellipsis;` : '';
+      html+=`<div${attr} style="${pos}${box}font-family:'${f.font}',sans-serif;font-size:${f.size}px;color:${f.color};font-weight:${f.bold?700:400};white-space:nowrap;line-height:1.15">${esc(txt)}</div>`;
+    }
+  });
+  return `<div class="cardface" style="position:relative;width:${CARD_W}px;height:${CARD_H}px;overflow:hidden;border-radius:18px;${bg}">${html}</div>`;
+}
+function scaledCard(side, data, scale){
+  const w=Math.round(CARD_W*scale), h=Math.round(CARD_H*scale);
+  return `<div style="width:${w}px;height:${h}px;overflow:hidden;border-radius:${Math.round(18*scale)}px;"><div style="transform:scale(${scale});transform-origin:top left;width:${CARD_W}px;height:${CARD_H}px">${renderCardHTML(side,data,false)}</div></div>`;
+}
+
+/* ---------- Which template does a member use? ---------- */
+function templateForCompany(c){
+  const ts=DB.settings.cardTemplates||[]; const g=c&&c.membershipType;
+  return ts.find(t=>t.group===g) || ts.find(t=>t.group==='') || ts[0];
+}
+function templateForEmployee(e){ return templateForCompany(e? DB.companies.find(c=>c.id===e.companyId): null); }
+
+/* ---------- Card widget on the employee page (front / back) ---------- */
+function cardWidgetHTML(e){
+  const T=templateForEmployee(e), D=cardDataEmployee(e);
+  return `<div class="sticky top-20" style="width:339px;max-width:100%">
+    <div class="flex gap-1 mb-2 no-print"><button id="cwFront" class="btn btn-outline !py-1 !px-3 text-xs" onclick="showCardSide('front')">Front</button><button id="cwBack" class="btn btn-ghost !py-1 !px-3 text-xs" onclick="showCardSide('back')">Back</button></div>
+    <div id="cwFrontBox" class="shadow-card" style="border-radius:18px">${scaledCard(T.front,D,0.66)}</div>
+    <div id="cwBackBox" class="shadow-card" style="border-radius:18px;display:none">${scaledCard(T.back,D,0.66)}</div>
+    <div class="text-xs text-muted mt-2">Card design: ${esc(T.name)}</div></div>`;
+}
+function showCardSide(side){
+  document.getElementById('cwFrontBox').style.display= side==='front'?'block':'none';
+  document.getElementById('cwBackBox').style.display= side==='back'?'block':'none';
+  document.getElementById('cwFront').className='btn '+(side==='front'?'btn-outline':'btn-ghost')+' !py-1 !px-3 text-xs';
+  document.getElementById('cwBack').className='btn '+(side==='back'?'btn-outline':'btn-ghost')+' !py-1 !px-3 text-xs';
+}
+
+/* ---------- Printing cards ---------- */
+function cardsHTML(items, side){
+  const sides= side==='both'? ['front','back'] : [side];
+  return items.map(it=>{
+    let data, tpl;
+    if(it.kind==='family'){
+      const f=DB.family.find(x=>x.id===it.id); if(!f) return '';
+      tpl=templateForEmployee(DB.employees.find(x=>x.id===f.employeeId)); data=cardDataFamily(f);
+    } else {
+      const e=DB.employees.find(x=>x.id===it.id); if(!e) return '';
+      tpl=templateForEmployee(e); data=cardDataEmployee(e);
+    }
+    return `<div style="display:inline-block;margin:8px;vertical-align:top;page-break-inside:avoid">${sides.map((sd,i)=>`<div style="display:inline-block;${i? 'margin-left:8px;':''}">${scaledCard(tpl[sd],data,0.632)}</div>`).join('')}</div>`;
+  }).join('');
+}
+/* ============================= MEMBER PHOTOS (stored in IndexedDB — far more room than normal browser storage) ============================= */
+function readPortrait(file){
+  return new Promise((resolve,reject)=>{
+    const fr=new FileReader();
+    fr.onerror=()=>reject(new Error('read'));
+    fr.onload=()=>{
+      const img=new Image();
+      img.onerror=()=>reject(new Error('decode'));
+      img.onload=()=>{
+        const sc=Math.min(1, 640/Math.max(img.width,img.height));
+        const cv=document.createElement('canvas'); cv.width=Math.max(1,Math.round(img.width*sc)); cv.height=Math.max(1,Math.round(img.height*sc));
+        const ctx=cv.getContext('2d'); ctx.fillStyle='#fff'; ctx.fillRect(0,0,cv.width,cv.height);
+        ctx.drawImage(img,0,0,cv.width,cv.height);
+        resolve(cv.toDataURL('image/jpeg',0.88));
+      };
+      img.src=fr.result;
+    };
+    fr.readAsDataURL(file);
+  });
+}
+function photoPreviewHTML(src){ return src? `<img src="${src}" style="width:100%;height:100%;object-fit:cover">` : `<span class="text-xs text-muted text-center px-1">No photo</span>`; }
+function photoFieldHTML(prefix,current){
+  window._photoDraft=undefined;
+  return `<div class="sm:col-span-2"><label class="text-xs font-semibold text-muted block mb-1">ID photo</label>
+    <div class="flex items-center gap-3">
+      <div id="${prefix}_photo_prev" class="w-20 h-24 rounded-lg border bg-white flex items-center justify-center overflow-hidden">${photoPreviewHTML(current)}</div>
+      <div class="flex flex-col gap-2">
+        <label class="btn btn-outline cursor-pointer text-sm">📷 Upload photo<input type="file" accept="image/*" class="hidden" onchange="pickPhoto(event,'${prefix}')"></label>
+        <button type="button" class="btn btn-ghost text-sm" onclick="clearPhotoDraft('${prefix}')">Remove photo</button>
+      </div>
+    </div>
+    <p class="text-xs text-muted mt-1">A clear, front-facing portrait works best. It is fitted to the photo box on the card (you set that box's width and height in the Card Designer).</p></div>`;
+}
+function pickPhoto(ev,prefix){
+  const file=ev.target.files[0]; if(!file) return;
+  readPortrait(file).then(d=>{ window._photoDraft=d; document.getElementById(prefix+'_photo_prev').innerHTML=photoPreviewHTML(d); })
+    .catch(()=>alert('Could not read that image. Please choose a JPG or PNG photo.'));
+  ev.target.value='';
+}
+function clearPhotoDraft(prefix){ window._photoDraft=null; document.getElementById(prefix+'_photo_prev').innerHTML=photoPreviewHTML(''); }
+function applyPhotoDraft(obj,kind){
+  if(window._photoDraft===undefined || !obj) return;
+  const d=window._photoDraft; window._photoDraft=undefined;
+  savePhoto(obj,kind,d);
+}
+
+/* ============================= PRINTING ID CARDS ============================= */
+const CARD_PAGE_SCALE=(85.6*96/25.4)/CARD_W;   // ATM / CR80 card: 85.6 x 54 mm
+const CARD_PAGE_CSS='@page{size:85.6mm 54mm;margin:0} @media print{ html,body{margin:0!important;padding:0!important;background:#fff!important} #printArea{padding:0!important} #printArea .cardface{border-radius:0!important} #printArea .cardpage:last-child{page-break-after:auto!important;break-after:auto!important} }';
+const SHEET_PAGE_CSS='@page{size:A4;margin:8mm}';
+function cardItemParts(it){
+  if(it.kind==='family'){
+    const f=DB.family.find(x=>x.id===it.id); if(!f) return null;
+    return { tpl:templateForEmployee(DB.employees.find(x=>x.id===f.employeeId)), data:cardDataFamily(f) };
+  }
+  const e=DB.employees.find(x=>x.id===it.id); if(!e) return null;
+  return { tpl:templateForEmployee(e), data:cardDataEmployee(e) };
+}
+function cardPage(sideObj,data){
+  return `<div class="cardpage" style="width:85.6mm;height:54mm;overflow:hidden;position:relative;page-break-after:always;break-after:page"><div style="transform:scale(${CARD_PAGE_SCALE});transform-origin:top left;width:${CARD_W}px;height:${CARD_H}px">${renderCardHTML(sideObj,data,false)}</div></div>`;
+}
+function cardsPagesHTML(items,side){
+  const sides= side==='both'? ['front','back'] : [side];
+  return items.map(it=>{ const p=cardItemParts(it); if(!p) return ''; return sides.map(sd=>cardPage(p.tpl[sd],p.data)).join(''); }).join('');
+}
+function printModeSelectHTML(){
+  const m=DB.settings.printMode||'card';
+  return `<label class="text-xs font-semibold text-muted block mb-1 mt-4">Print on</label>
+    <select id="pm_mode" class="w-full border rounded-lg px-3 py-2.5">
+      <option value="card" ${m==='card'?'selected':''}>Card printer — ATM size (85.6 × 54 mm), one card per page</option>
+      <option value="sheet" ${m==='sheet'?'selected':''}>Normal printer — several cards on an A4 sheet</option>
+    </select>
+    <p class="text-xs text-muted mt-2 leading-relaxed">In the print window choose your <b>card printer</b>, set <b>Margins: None</b> and <b>Scale: 100%</b>, and tick <b>Background graphics</b>. Front and back print as separate pages, in order.</p>`;
+}
+function doPrintCards(items, side){
+  const sel=document.getElementById('pm_mode');
+  const mode= sel? sel.value : (DB.settings.printMode||'card');
+  if(DB.settings.printMode!==mode){ DB.settings.printMode=mode; saveDB(); }
+  closeModal();
+  if(mode==='card') printHTML(cardsPagesHTML(items,side), CARD_PAGE_CSS);
+  else printHTML(`<div style="padding:4px">${cardsHTML(items,side)}</div>`, SHEET_PAGE_CSS);
+}
+function openCardPrintModal(kind,id){
+  const it=`[{kind:'${kind}',id:'${id}'}]`;
+  openModal('Print ID card', `<p class="text-sm text-muted mb-2">Choose what to print.</p>${printModeSelectHTML()}
+    <div class="grid gap-2 mt-4">
+      <button class="btn btn-primary justify-center" onclick="doPrintCards(${it},'front')">Front only</button>
+      <button class="btn btn-outline justify-center" onclick="doPrintCards(${it},'back')">Back only</button>
+      <button class="btn btn-outline justify-center" onclick="doPrintCards(${it},'both')">Front + back</button>
+    </div>`, `<button class="btn btn-ghost" onclick="closeModal()">Cancel</button>`);
+}
+function printEmployeeCard(id){ openCardPrintModal('employee',id); }
+function printFamilyCard(id){ openCardPrintModal('family',id); }
+function printCompanyCards(cid){
+  const c=DB.companies.find(x=>x.id===cid);
+  openModal('Print all cards — '+c.name, `<label class="text-xs font-semibold text-muted block mb-1">Side to print</label>
+    <select id="pc_side" class="w-full border rounded-lg px-3 py-2.5 mb-4"><option value="front">Front</option><option value="back">Back</option><option value="both">Front + back</option></select>
+    <label class="flex items-center gap-2 text-sm"><input id="pc_fam" type="checkbox" checked> Include family member cards</label>${printModeSelectHTML()}`,
+    `<button class="btn btn-ghost" onclick="closeModal()">Cancel</button><button class="btn btn-primary" onclick="doPrintCompanyCards('${cid}')">Print</button>`);
+}
+function doPrintCompanyCards(cid){
+  const side=document.getElementById('pc_side').value, withFam=document.getElementById('pc_fam').checked;
+  const items=[];
+  companyEmployees(cid).forEach(e=>{ items.push({kind:'employee',id:e.id}); if(withFam) employeeFamily(e.id).forEach(f=>items.push({kind:'family',id:f.id})); });
+  if(!items.length){ alert('This company has no employees yet.'); return; }
+  doPrintCards(items, side);
+}
+
+/* ---------- Card Designer page ---------- */
+function curTpl(){ return window._tpls.find(t=>t.id===window._tplId); }
+function curSide(){ return curTpl()[window._side]; }
+
+function renderCardDesigner(){
+  if(!can('configure')){ location.hash='#dashboard'; return; }
+  window._tpls=JSON.parse(JSON.stringify(DB.settings.cardTemplates));
+  window._tplId=window._tpls[0].id; window._side='front'; window._tplSel='memberName'; window._tplSelSet=['memberName'];
+  window._tplMode='employee'; window._tplMulti=false; window._photoLock=false;
+  const app=document.getElementById('app');
+  app.innerHTML = pageHeader('Card Designer','Design the front and back of the ID card for each member group.',
+    `<button class="btn btn-outline" onclick="manageGroups()">👥 Member groups</button><button class="btn btn-outline" onclick="tplReset()">↺ Reset layout</button><button class="btn btn-primary" onclick="tplSave()">💾 Save all designs</button>`) +
+  `<div class="mb-4">${card(`<div class="p-4" id="tplBar"></div>`)}</div>
+  <div class="grid xl:grid-cols-3 gap-5">
+    <div class="xl:col-span-2">${card(`<div class="p-4">
+      <div id="designTools" class="flex flex-wrap items-center gap-2 mb-4"></div>
+      <div class="overflow-x-auto pb-2"><div id="designStage" style="width:${CARD_W}px;height:${CARD_H}px;position:relative;margin:0 auto;"></div></div>
+      <p class="text-xs text-muted mt-3 leading-relaxed">Best picture size: 1026 × 648 px (standard ID-card shape) — other shapes are cropped to fit. <b>Drag</b> any field to move it, or click it and use the <b>arrow keys</b> (hold Shift to move 10 px). <b>Shift-click</b> several fields to move, format, align or space them evenly together. Click <b>Save all designs</b> when finished.</p>
+    </div>`)}</div>
+    <div id="designPanel"></div>
+  </div>`;
+  const st=document.getElementById('designStage');
+  st.onpointerdown=(ev)=>{
+    const el=ev.target.closest && ev.target.closest('.cf'); if(!el) return;
+    ev.preventDefault();
+    const key=el.dataset.key;
+    if(ev.shiftKey||ev.ctrlKey||ev.metaKey||window._tplMulti){ toggleSel(key); return; }
+    if(window._tplSelSet.includes(key) && window._tplSelSet.length>1){ window._tplSel=key; }
+    else { window._tplSel=key; window._tplSelSet=[key]; }
+    highlightSel(); drawFieldPanel();
+    const fields=curSide().fields;
+    const origin=window._tplSelSet.filter(k=>fields[k]).map(k=>({ f:fields[k], ox:fields[k].x, oy:fields[k].y, el:st.querySelector('.cf[data-key="'+k+'"]'), k }));
+    const scale=(st.getBoundingClientRect().width/CARD_W)||1;
+    const sx=ev.clientX, sy=ev.clientY;
+    const move=(e2)=>{
+      const dx=(e2.clientX-sx)/scale, dy=(e2.clientY-sy)/scale;
+      origin.forEach(o=>{
+        o.f.x=Math.round(Math.max(0,Math.min(CARD_W-12,o.ox+dx)));
+        o.f.y=Math.round(Math.max(0,Math.min(CARD_H-12,o.oy+dy)));
+        if(o.el){ o.el.style.left=o.f.x+'px'; o.el.style.top=o.f.y+'px'; }
+      });
+      const pf=fields[window._tplSel], px=document.getElementById('posX'), py=document.getElementById('posY');
+      if(pf && px) px.value=pf.x; if(pf && py) py.value=pf.y;
+    };
+    const up=()=>{ window.removeEventListener('pointermove',move); window.removeEventListener('pointerup',up); window.removeEventListener('pointercancel',up); };
+    window.addEventListener('pointermove',move); window.addEventListener('pointerup',up); window.addEventListener('pointercancel',up);
+  };
+  if(!window._tplKeyBound){ window._tplKeyBound=true; document.addEventListener('keydown', tplKeyHandler); }
+  drawTplBar(); drawTools(); drawStage(); drawFieldPanel();
+}
+function tplKeyHandler(ev){
+  if(location.hash!=='#cardDesigner' || !window._tpls) return;
+  const tag=(ev.target&&ev.target.tagName||'').toUpperCase(); if(['INPUT','TEXTAREA','SELECT'].includes(tag)) return;
+  const d={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]}[ev.key]; if(!d) return;
+  ev.preventDefault(); const step=ev.shiftKey?10:1, sd=curSide();
+  selKeys().forEach(k=>{ const f=sd.fields[k]; f.x=Math.max(0,Math.min(CARD_W-12,f.x+d[0]*step)); f.y=Math.max(0,Math.min(CARD_H-12,f.y+d[1]*step)); });
+  drawStage(); syncInputs(window._tplSel);
+}
+function drawTplBar(){
+  const bar=document.getElementById('tplBar'); if(!bar) return;
+  const t=curTpl(), groups=DB.settings.memberGroups||[], side=window._side;
+  bar.innerHTML=`<div class="flex flex-wrap items-end gap-3">
+    <div><label class="text-xs font-semibold text-muted block mb-1">Template</label>
+      <select class="border rounded-lg px-3 py-2.5 min-w-[190px]" onchange="tplSwitch(this.value)">${window._tpls.map(x=>`<option value="${x.id}" ${x.id===t.id?'selected':''}>${esc(x.name)}</option>`).join('')}</select></div>
+    <div class="flex gap-1 flex-wrap">
+      <button class="btn btn-outline !py-2 text-sm" onclick="tplNew()">＋ New</button>
+      <button class="btn btn-outline !py-2 text-sm" onclick="tplDuplicate()">⧉ Duplicate</button>
+      <button class="btn btn-outline !py-2 text-sm" onclick="tplRename()">✎ Rename</button>
+      <button class="btn btn-danger !py-2 text-sm" onclick="tplDelete()">🗑 Delete</button></div>
+    <div><label class="text-xs font-semibold text-muted block mb-1">Used for member group</label>
+      <select class="border rounded-lg px-3 py-2.5 min-w-[190px]" onchange="tplSetGroup(this.value)">
+        <option value="__none" ${t.group==='__none'?'selected':''}>Not assigned</option>
+        <option value="" ${t.group===''?'selected':''}>Default — all other groups</option>
+        ${groups.map(g=>`<option value="${esc(g)}" ${t.group===g?'selected':''}>${esc(g)}</option>`).join('')}</select></div>
+    <div class="ml-auto flex gap-1">
+      <button class="btn ${side==='front'?'btn-primary':'btn-outline'} !py-2 text-sm" onclick="tplSide('front')">Front</button>
+      <button class="btn ${side==='back'?'btn-primary':'btn-outline'} !py-2 text-sm" onclick="tplSide('back')">Back</button></div></div>`;
+}
+function drawTools(){
+  const el=document.getElementById('designTools'); if(!el) return;
+  const sd=curSide(), side=window._side, mode=window._tplMode;
+  el.innerHTML=`<label class="btn btn-outline cursor-pointer">🖼️ Upload ${side} picture<input type="file" accept="image/*" class="hidden" onchange="uploadTemplate(event)"></label>
+    <button class="btn btn-ghost" onclick="removeTemplate()">Remove picture</button>
+    <label class="flex items-center gap-2 text-sm">Colour <input type="color" value="${sd.fill && sd.fill[0]==='#'? sd.fill : '#0B2545'}" oninput="tplFill(this.value)" class="h-9 w-12 border rounded"></label>
+    <button class="btn btn-ghost text-sm" onclick="tplFill(null)">Default colour</button>
+    <div class="ml-auto flex gap-1">
+      <button class="btn ${mode==='employee'?'btn-outline':'btn-ghost'} !py-1.5 text-sm" onclick="tplMode('employee')">Employee card</button>
+      <button class="btn ${mode==='family'?'btn-outline':'btn-ghost'} !py-1.5 text-sm" onclick="tplMode('family')">Family card</button></div>`;
+}
+function drawStage(){
+  const st=document.getElementById('designStage'); if(!st) return;
+  st.innerHTML=renderCardHTML(curSide(), sampleCardData(window._tplMode, curTpl().group), true);
+  highlightSel();
+}
+function selKeys(){
+  const sd=curSide(); let set=(window._tplSelSet||[]).filter(k=>sd.fields[k]);
+  if(!set.length){ const k=sd.fields[window._tplSel]? window._tplSel : Object.keys(sd.fields)[0]; set=[k]; window._tplSel=k; }
+  window._tplSelSet=set; return set;
+}
+function highlightSel(){
+  const set=selKeys();
+  document.querySelectorAll('#designStage .cf').forEach(el=>el.classList.toggle('sel', set.includes(el.dataset.key)));
+}
+function toggleSel(key){
+  let set=selKeys().slice(); const i=set.indexOf(key);
+  if(i>=0 && set.length>1) set.splice(i,1); else if(i<0) set.push(key);
+  window._tplSelSet=set; window._tplSel=set.includes(key)? key : set[set.length-1];
+  highlightSel(); drawFieldPanel();
+}
+function tplMultiToggle(){ window._tplMulti=!window._tplMulti; drawFieldPanel(); }
+function tplSelectAll(){
+  const sd=curSide(); const set=Object.keys(sd.fields).filter(k=>sd.fields[k].visible);
+  if(!set.length) return; window._tplSelSet=set; window._tplSel=set[0]; highlightSel(); drawFieldPanel();
+}
+function tplClearSel(){ window._tplSelSet=[window._tplSel]; highlightSel(); drawFieldPanel(); }
+function fieldName(k,fl){ return fl.custom ? '✎ '+((fl.text||'Text box').replace(/\s+/g,' ').slice(0,22)) : fl.label; }
+function tplSelect(k,ev){
+  if((ev && (ev.shiftKey||ev.ctrlKey||ev.metaKey)) || window._tplMulti){ toggleSel(k); return; }
+  window._tplSel=k; window._tplSelSet=[k]; highlightSel(); drawFieldPanel();
+}
+
+/* ----- align & distribute ----- */
+function selBoxes(){
+  const sd=curSide();
+  return selKeys().map(k=>{
+    const f=sd.fields[k]; if(!f||!f.visible) return null;
+    const el=document.querySelector('#designStage .cf[data-key="'+k+'"]');
+    const w=(el&&el.offsetWidth)||f.w||f.bw||40, h=(el&&el.offsetHeight)||f.h||20;
+    return {k,f,x:f.x,y:f.y,w,h};
+  }).filter(Boolean);
+}
+function alignSel(mode){
+  const b=selBoxes(); if(!b.length){ toast('Select a field first'); return; }
+  const M=24; let L=Math.min(...b.map(o=>o.x)), R=Math.max(...b.map(o=>o.x+o.w)), T=Math.min(...b.map(o=>o.y)), B=Math.max(...b.map(o=>o.y+o.h));
+  if(b.length===1){ L=M; R=CARD_W-M; T=M; B=CARD_H-M; }
+  b.forEach(o=>{
+    if(mode==='left') o.f.x=L;
+    else if(mode==='right') o.f.x=R-o.w;
+    else if(mode==='centerH') o.f.x=(L+R)/2-o.w/2;
+    else if(mode==='top') o.f.y=T;
+    else if(mode==='bottom') o.f.y=B-o.h;
+    else if(mode==='middle') o.f.y=(T+B)/2-o.h/2;
+    o.f.x=Math.max(0,Math.round(o.f.x)); o.f.y=Math.max(0,Math.round(o.f.y));
+  });
+  drawStage(); syncInputs(window._tplSel);
+}
+function distributeSel(axis){
+  const b=selBoxes(); if(b.length<3){ toast('Select at least 3 fields to space them evenly'); return; }
+  const H=axis==='h';
+  b.sort((a,c)=> H? a.x-c.x : a.y-c.y);
+  const start=H? b[0].x : b[0].y;
+  const end=Math.max(...b.map(o=> H? o.x+o.w : o.y+o.h));
+  const total=b.reduce((s,o)=>s+(H?o.w:o.h),0);
+  const gap=(end-start-total)/(b.length-1);
+  let pos=start;
+  b.forEach(o=>{ if(H) o.f.x=Math.max(0,Math.round(pos)); else o.f.y=Math.max(0,Math.round(pos)); pos+=(H?o.w:o.h)+gap; });
+  drawStage(); syncInputs(window._tplSel);
+}
+function centerOnCard(axis){
+  const b=selBoxes(); if(!b.length){ toast('Select a field first'); return; }
+  if(axis==='h'){ const L=Math.min(...b.map(o=>o.x)), R=Math.max(...b.map(o=>o.x+o.w)); const d=(CARD_W-(R-L))/2-L; b.forEach(o=>{ o.f.x=Math.max(0,Math.round(o.f.x+d)); }); }
+  else { const T=Math.min(...b.map(o=>o.y)), B=Math.max(...b.map(o=>o.y+o.h)); const d=(CARD_H-(B-T))/2-T; b.forEach(o=>{ o.f.y=Math.max(0,Math.round(o.f.y+d)); }); }
+  drawStage(); syncInputs(window._tplSel);
+}
+function syncInputs(key){
+  const f=curSide().fields[key]; if(!f) return;
+  ['w','h','size','bw','radius'].forEach(p=>{ ['r_','n_'].forEach(pre=>{
+    const el=document.getElementById(pre+p); if(el && f[p]!==undefined && el!==document.activeElement && String(el.value)!==String(f[p])) el.value=f[p]; }); });
+  const px=document.getElementById('posX'), py=document.getElementById('posY');
+  if(px && px!==document.activeElement) px.value=f.x; if(py && py!==document.activeElement) py.value=f.y;
+}
+
+/* ----- side panel ----- */
+function drawFieldPanel(){
+  const panel=document.getElementById('designPanel'); if(!panel) return;
+  const sd=curSide(); const set=selKeys();
+  if(!sd.fields[window._tplSel]) window._tplSel=set[0];
+  const k=window._tplSel, f=sd.fields[k], isImg=f.type==='img', isPhoto=k==='photo', multi=!!window._tplMulti;
+  const list=Object.entries(sd.fields).map(([key,fl])=>`<div class="flex items-center gap-2 py-1.5 border-b border-[#EEF3F9] dark:border-[#1E3050] last:border-0">
+      <input type="checkbox" ${fl.visible?'checked':''} onchange="tplSet('${key}','visible',this.checked)" title="Show on card">
+      <button class="flex-1 text-left text-sm ${set.includes(key)?'font-bold text-brand-500':''}" onclick="tplSelect('${key}',event)">${esc(fieldName(key,fl))}</button></div>`).join('');
+  const slider=(prop,min,max,val,lbl)=>`<label class="text-xs font-semibold text-muted block mb-1">${lbl}</label>
+      <div class="flex items-center gap-2 mb-3"><input id="r_${prop}" type="range" min="${min}" max="${max}" value="${val}" class="flex-1" oninput="tplSet('${k}','${prop}',this.value)">
+      <input id="n_${prop}" type="number" min="0" max="999" value="${val}" class="w-20 border rounded-lg px-2 py-1.5" oninput="tplSet('${k}','${prop}',this.value)"></div>`;
+  const alignBtn=(v,txt)=>`<button class="btn ${ (f.align||'left')===v?'btn-primary':'btn-outline'} !py-1.5 !px-3 text-xs flex-1 justify-center" onclick="tplSet('${k}','align','${v}')">${txt}</button>`;
+  let fmt;
+  if(isPhoto){
+    const ph=f.h||Math.round(f.w*1.25), rad=f.radius===undefined?6:f.radius;
+    fmt = slider('w',20,300,f.w,'Photo width (pixels)') + slider('h',20,400,ph,'Photo height (pixels)') +
+      `<label class="flex items-center gap-2 text-sm mb-3"><input type="checkbox" ${window._photoLock?'checked':''} onchange="window._photoLock=this.checked"> Keep width and height in proportion</label>
+      <div class="flex gap-2 mb-3"><button class="btn btn-outline !py-1.5 !px-2 text-xs flex-1 justify-center" onclick="tplPhotoPreset('passport')">Passport 4:5</button><button class="btn btn-outline !py-1.5 !px-2 text-xs flex-1 justify-center" onclick="tplPhotoPreset('square')">Square</button><button class="btn btn-outline !py-1.5 !px-2 text-xs flex-1 justify-center" onclick="tplPhotoPreset('circle')">Circle</button></div>` +
+      slider('radius',0,150,rad,'Corner roundness') +
+      `<div class="flex items-center gap-4 mb-3"><label class="flex items-center gap-2 text-sm"><input type="checkbox" ${f.border===false?'':'checked'} onchange="tplSet('${k}','border',this.checked)"> Border</label>
+      <input type="color" value="${f.borderColor||'#ffffff'}" oninput="tplSet('${k}','borderColor',this.value)" class="h-9 w-12 border rounded"></div>
+      <p class="text-xs text-muted mb-3">The member's photo fills this box (cropped to fit, keeping faces in view), so match the box to your template's photo area.</p>`;
+  } else if(isImg){
+    fmt = slider('w',30,240,f.w,'Size (width in pixels)') + (k==='logo'?'<p class="text-xs text-muted mb-3">Upload your logo in <a href="#settings" class="text-brand-500 font-semibold">Settings → Organization Setup</a>.</p>':'');
+  } else {
+    fmt = (f.custom? `<label class="text-xs font-semibold text-muted block mb-1">Text</label><textarea rows="3" class="w-full border rounded-lg px-3 py-2 mb-3" oninput="tplSet('${k}','text',this.value)">${esc(f.text||'')}</textarea>`:'') +
+      `<label class="text-xs font-semibold text-muted block mb-1">Font</label>
+      <select class="w-full border rounded-lg px-3 py-2.5 mb-3" onchange="tplSet('${k}','font',this.value)">${CARD_FONTS.map(n=>`<option ${n===f.font?'selected':''}>${n}</option>`).join('')}</select>` +
+      slider('size',8,48,f.size,'Text size') +
+      `<div class="flex items-center gap-5 mb-3"><div><label class="text-xs font-semibold text-muted block mb-1">Colour</label><input type="color" value="${f.color}" oninput="tplSet('${k}','color',this.value)" class="block h-10 w-16 border rounded"></div>
+      <label class="flex items-center gap-2 text-sm mt-5"><input type="checkbox" ${f.bold?'checked':''} onchange="tplSet('${k}','bold',this.checked)"> Bold</label></div>
+      <label class="text-xs font-semibold text-muted block mb-1">Text alignment</label>
+      <div class="flex gap-2 mb-3">${alignBtn('left','⬅ Left')}${alignBtn('center','↔ Centre')}${alignBtn('right','Right ➡')}</div>` +
+      (f.custom? slider('w',80,480,f.w||260,'Box width') : slider('bw',0,480,f.bw||0,'Box width (0 = automatic; set a width to centre or right-align text inside it)'));
+  }
+  const multiNote = set.length>1? `<p class="text-xs text-brand-500 font-semibold mb-3">${set.length} fields selected — font, size, colour, bold and alignment changes apply to all selected text fields.</p>`:'';
+  panel.innerHTML = card(`<div class="p-4"><div class="flex items-center justify-between mb-1"><h3 class="font-display font-bold">Fields — ${window._side}</h3><button class="btn btn-outline !py-1 !px-3 text-xs" onclick="tplAddText()">＋ Add text box</button></div><p class="text-xs text-muted mb-2">Tick to show or hide. Click a name to format it; Shift-click to select several.</p>${list}</div>`) +
+    `<div class="mt-4">${card(`<div class="p-4"><div class="flex items-center justify-between mb-1"><h3 class="font-display font-bold">Align &amp; space evenly</h3>
+      <button class="btn ${multi?'btn-primary':'btn-outline'} !py-1 !px-3 text-xs" onclick="tplMultiToggle()">${multi?'✓ Selecting several':'Select several'}</button></div>
+      <p class="text-xs text-muted mb-3"><b>${set.length}</b> selected. Shift-click fields (or press “Select several”) to choose more. With one field selected, these align it to the card edges.</p>
+      <div class="grid grid-cols-3 gap-2 mb-2">${['left|⇤ Left','centerH|↔ Centre','right|Right ⇥'].map(s=>{const[a,b2]=s.split('|');return `<button class="btn btn-outline !py-1.5 !px-1 text-xs justify-center" onclick="alignSel('${a}')">${b2}</button>`;}).join('')}</div>
+      <div class="grid grid-cols-3 gap-2 mb-2">${['top|⤒ Top','middle|↕ Middle','bottom|Bottom ⤓'].map(s=>{const[a,b2]=s.split('|');return `<button class="btn btn-outline !py-1.5 !px-1 text-xs justify-center" onclick="alignSel('${a}')">${b2}</button>`;}).join('')}</div>
+      <div class="grid grid-cols-2 gap-2 mb-2"><button class="btn btn-outline !py-1.5 text-xs justify-center" onclick="distributeSel('h')">⇔ Space evenly across</button><button class="btn btn-outline !py-1.5 text-xs justify-center" onclick="distributeSel('v')">⇕ Space evenly down</button></div>
+      <div class="grid grid-cols-2 gap-2 mb-2"><button class="btn btn-outline !py-1.5 text-xs justify-center" onclick="centerOnCard('h')">Centre on card ↔</button><button class="btn btn-outline !py-1.5 text-xs justify-center" onclick="centerOnCard('v')">Centre on card ↕</button></div>
+      <div class="flex gap-2"><button class="btn btn-ghost !py-1 !px-3 text-xs" onclick="tplSelectAll()">Select all shown</button><button class="btn btn-ghost !py-1 !px-3 text-xs" onclick="tplClearSel()">Select only this one</button></div></div>`)}</div>` +
+    `<div class="mt-4">${card(`<div class="p-4"><div class="flex items-center justify-between mb-3"><h3 class="font-display font-bold">Format: ${esc(fieldName(k,f))}</h3>${f.custom?`<button class="text-xs text-dangerc font-semibold" onclick="tplDeleteField('${k}')">Delete box</button>`:''}</div>${multiNote}${fmt}
+      <div class="grid grid-cols-2 gap-3"><div><label class="text-xs font-semibold text-muted block mb-1">Position X</label><input id="posX" type="number" value="${f.x}" oninput="tplSet('${k}','x',this.value)" class="w-full border rounded-lg px-3 py-2"></div>
+      <div><label class="text-xs font-semibold text-muted block mb-1">Position Y</label><input id="posY" type="number" value="${f.y}" oninput="tplSet('${k}','y',this.value)" class="w-full border rounded-lg px-3 py-2"></div></div></div>`)}</div>`;
+}
+function tplSet(key,prop,val){
+  const sd=curSide(); const f=sd.fields[key]; if(!f) return;
+  if(['x','y','size','w','h','bw','radius'].includes(prop)) val=Number(val)||0;
+  const shared=['font','size','color','bold','align','bw'];
+  let keys=[key];
+  if(shared.includes(prop) && selKeys().length>1 && selKeys().includes(key)) keys=selKeys().filter(k=>sd.fields[k] && sd.fields[k].type!=='img');
+  keys.forEach(k=>{
+    const g=sd.fields[k];
+    if(k==='photo' && window._photoLock && (prop==='w'||prop==='h')){
+      const ph=g.h||Math.round(g.w*1.25);
+      if(prop==='w'){ g.h=Math.round(val*ph/g.w); } else { g.w=Math.round(val*g.w/ph); }
+    }
+    g[prop]=val;
+    if(prop==='align' && val!=='left' && !g.custom && !g.bw) g.bw=300;
+  });
+  drawStage(); syncInputs(key);
+  if(prop==='align') drawFieldPanel();
+}
+function tplPhotoPreset(kind){
+  const f=curSide().fields.photo; if(!f) return;
+  if(kind==='passport'){ f.h=Math.round(f.w*1.25); f.radius=6; }
+  else if(kind==='square'){ f.h=f.w; f.radius=6; }
+  else { f.h=f.w; f.radius=Math.round(f.w/2); }
+  drawStage(); drawFieldPanel();
+}
+function tplAddText(){
+  const key='c_'+Math.random().toString(36).slice(2,7);
+  const front=window._side==='front';
+  curSide().fields[key]={label:'Text', custom:true, text:'Your text here', x:24, y:120, w:260, size:12, font:'Inter', color: front?'#ffffff':'#10233F', bold:false, visible:true, align:'left'};
+  window._tplSel=key; window._tplSelSet=[key]; drawStage(); drawFieldPanel();
+}
+function tplDeleteField(k){ if(!confirm('Delete this text box?')) return; delete curSide().fields[k]; window._tplSel='memberName'; window._tplSelSet=['memberName']; drawStage(); drawFieldPanel(); }
+function tplMode(mode){ window._tplMode=mode; drawTools(); drawStage(); }
+function tplSide(s){ window._side=s; if(!curSide().fields[window._tplSel]) window._tplSel='memberName'; window._tplSelSet=['memberName']; drawTplBar(); drawTools(); drawStage(); drawFieldPanel(); }
+function tplSwitch(id){ window._tplId=id; window._tplSel='memberName'; window._tplSelSet=['memberName']; drawTplBar(); drawTools(); drawStage(); drawFieldPanel(); }
+function tplFill(v){ curSide().fill = v===null? defaultFill(window._side) : v; drawStage(); }
+function tplNew(){
+  const name=prompt('Name for the new template (for example: Premium members)','New template'); if(!name||!name.trim()) return;
+  const t=newTemplate(name.trim()); window._tpls.push(t); window._tplId=t.id; window._side='front'; window._tplSel='memberName'; window._tplSelSet=['memberName'];
+  drawTplBar(); drawTools(); drawStage(); drawFieldPanel();
+}
+function tplDuplicate(){
+  const t=JSON.parse(JSON.stringify(curTpl())); t.id=uid('tpl'); t.name=t.name+' (copy)'; t.group='__none';
+  window._tpls.push(t); window._tplId=t.id; drawTplBar(); drawTools(); drawStage(); drawFieldPanel();
+}
+function tplRename(){
+  const t=curTpl(); const name=prompt('Template name',t.name); if(!name||!name.trim()) return;
+  t.name=name.trim(); drawTplBar();
+}
+function tplDelete(){
+  if(window._tpls.length<=1){ alert('You need at least one template.'); return; }
+  const t=curTpl(); if(!confirm('Delete the template "'+t.name+'"? Members using it will switch to the default template.')) return;
+  window._tpls=window._tpls.filter(x=>x.id!==t.id); window._tplId=window._tpls[0].id; window._tplSel='memberName'; window._tplSelSet=['memberName'];
+  drawTplBar(); drawTools(); drawStage(); drawFieldPanel();
+}
+function tplSetGroup(val){
+  const t=curTpl();
+  if(val!=='__none'){
+    const other=window._tpls.find(x=>x.id!==t.id && x.group===val);
+    if(other){ alert('The template "'+other.name+'" already uses '+(val===''?'the default slot':'this group')+'. Change that template first.'); drawTplBar(); return; }
+  }
+  t.group=val; drawTplBar(); drawStage();
+}
+function uploadTemplate(ev){
+  const file=ev.target.files[0]; if(!file) return;
+  readImage(file,1026,'image/jpeg',0.85).then(d=>{ curSide().bg=d; drawStage(); toast('Picture loaded — click Save all designs to keep it'); })
+    .catch(()=>alert('Could not read that image. Please choose a PNG or JPG file.'));
+  ev.target.value='';
+}
+function removeTemplate(){ curSide().bg=null; drawStage(); }
+function tplReset(){
+  if(!confirm('Put all fields on this side back to their default positions and formatting? (Your picture is kept.)')) return;
+  const sd=curSide(), d= window._side==='back'? defaultBack(): defaultFront();
+  sd.fields=d.fields; sd.fill=d.fill; window._tplSel='memberName'; window._tplSelSet=['memberName']; drawStage(); drawFieldPanel(); drawTools();
+}
+function tplSave(){
+  const old=DB.settings.cardTemplates;
+  DB.settings.cardTemplates=JSON.parse(JSON.stringify(window._tpls));
+  DB.settings.cardTemplates.forEach((t,i)=>{ t.order=i; });
+  if(!saveDB()){ DB.settings.cardTemplates=old; return; }
+  logAction('Updated ID card designs'); toast('Card designs saved');
+}
+
+/* ---------- Member groups ---------- */
+function manageGroups(){
+  const gs=DB.settings.memberGroups||[];
+  const used=g=>DB.companies.filter(c=>c.membershipType===g).length;
+  const rows=gs.map((g,i)=>`<div class="flex items-center justify-between py-2 border-b border-[#EEF3F9] dark:border-[#1E3050] last:border-0"><div><span class="font-semibold text-sm">${esc(g)}</span><span class="text-xs text-muted ml-2">${used(g)} ${used(g)===1?'company':'companies'}</span></div><button class="text-xs text-dangerc font-semibold" onclick="removeGroup(${i})">Remove</button></div>`).join('');
+  openModal('Member groups', `<p class="text-xs text-muted mb-3">Every company belongs to one group (chosen on the company form). Give each group its own ID card template in the designer.</p>
+    ${rows||'<p class="text-sm text-muted">No groups yet.</p>'}
+    <div class="flex gap-2 mt-4"><input id="grp_new" placeholder="New group name, e.g. VIP" class="flex-1 border rounded-lg px-3 py-2.5"><button class="btn btn-primary" onclick="addGroup()">Add</button></div>`,
+    `<button class="btn btn-primary" onclick="closeModal()">Done</button>`);
+}
+function addGroup(){
+  const name=(document.getElementById('grp_new').value||'').trim(); if(!name) return;
+  const gs=DB.settings.memberGroups;
+  if(gs.some(g=>g.toLowerCase()===name.toLowerCase())){ alert('That group already exists.'); return; }
+  gs.push(name); saveDB(); logAction('Added member group "'+name+'"'); manageGroups(); drawTplBar();
+}
+function removeGroup(i){
+  const gs=DB.settings.memberGroups, name=gs[i];
+  const n=DB.companies.filter(c=>c.membershipType===name).length;
+  if(n){ alert(n+' '+(n===1?'company belongs':'companies belong')+' to "'+name+'". Change their group first, then remove it.'); return; }
+  gs.splice(i,1);
+  DB.settings.cardTemplates.forEach(t=>{ if(t.group===name) t.group='__none'; });
+  (window._tpls||[]).forEach(t=>{ if(t.group===name) t.group='__none'; });
+  saveDB(); logAction('Removed member group "'+name+'"'); manageGroups(); drawTplBar();
+}
+
+/* ---------- Reset transactions ---------- */
+function resetOption(kind,title,desc){
+  return `<div class="rounded-xl border border-[#F2C4C4] dark:border-[#5A2323] p-4 flex flex-col"><div class="font-semibold text-sm mb-1">${title}</div><div class="text-xs text-muted mb-3 flex-1">${desc}</div><button class="btn btn-danger text-sm justify-center" onclick="openResetModal('${kind}')">Reset…</button></div>`;
+}
+function resetCard(){
+  return `<div class="surface bg-white border border-[#F2C4C4] rounded-2xl shadow-card p-5">
+    <h3 class="font-display font-bold mb-1 text-dangerc">Reset Transactions</h3>
+    <p class="text-xs text-muted mb-4">Administrator only. You will be asked to confirm, and a backup file is downloaded automatically before anything is deleted.</p>
+    <div class="grid md:grid-cols-3 gap-3">
+      ${resetOption('payments','Payments & renewals',`Deletes all ${DB.payments.length} payment records and every renewal history. Companies, employees and family stay.`)}
+      ${resetOption('audit','Audit log',`Clears all ${DB.auditLog.length} activity log entries.`)}
+      ${resetOption('all','Everything — start fresh',`Deletes all companies, employees, family members and payments (for example, to remove the demo data before going live) and lets you restart ID numbering.`)}
+    </div></div>`;
+}
+function openResetModal(kind){
+  if(!can('resetData')) return;
+  const info={
+    payments:{title:'Reset payments & renewal history', text:`This permanently deletes <b>${DB.payments.length}</b> payment record(s) and clears every company's renewal history. Companies, employees, family members and membership dates are kept.`},
+    audit:{title:'Clear audit log', text:`This permanently deletes <b>${DB.auditLog.length}</b> audit log entries.`},
+    all:{title:'Clear all data — start fresh', text:`This permanently deletes <b>${DB.companies.length}</b> companies, <b>${DB.employees.length}</b> employees, <b>${DB.family.length}</b> family members and <b>${DB.payments.length}</b> payments. User accounts, organization name/logo, card design and ID format are kept.`}
+  }[kind];
+  const body=`<p class="text-sm mb-4">${info.text}</p>
+    ${kind==='all'?`<div class="mb-4"><label class="text-xs font-semibold text-muted block mb-1">Restart ID numbering at</label><input id="rs_start" type="number" min="1" value="1" class="w-40 border rounded-lg px-3 py-2.5"></div>`:''}
+    <label class="flex items-center gap-2 text-sm mb-4"><input id="rs_backup" type="checkbox" checked> Download a backup file first (recommended)</label>
+    <label class="text-xs font-semibold text-muted block mb-1">Type <b>RESET</b> to confirm</label>
+    <input id="rs_confirm" class="w-full border rounded-lg px-3 py-2.5" placeholder="RESET" autocomplete="off">`;
+  openModal(info.title, body, `<button class="btn btn-ghost" onclick="closeModal()">Cancel</button><button class="btn btn-red" onclick="doReset('${kind}')">Reset now</button>`);
+}
+function doReset(kind){
+  if(!can('resetData')) return;
+  if((document.getElementById('rs_confirm').value||'').trim()!=='RESET'){ alert('Please type RESET (in capital letters) to confirm.'); return; }
+  if(document.getElementById('rs_backup').checked) downloadBackup();
+  if(kind==='payments'){ DB.payments=[]; DB.companies.forEach(c=>{ c.lastRenewedDate=null; c.membershipHistory=[]; }); }
+  else if(kind==='audit'){ clearAuditCloud(); }
+  else if(kind==='all'){
+    const st=Math.max(1,parseInt(document.getElementById('rs_start').value)||1);
+    DB.companies=[]; DB.employees=[]; DB.family=[]; DB.payments=[]; DB.settings.membershipSeq=st-1; clearAllPhotos(); clearIdReservations();
+  }
+  saveDB();
+  logAction({payments:'Reset all payments and renewal history', audit:'Cleared the audit log', all:'Cleared ALL data and restarted ID numbering'}[kind]);
+  closeModal(); route(); toast('Reset complete');
+}
+
+/* ============================= CLOUD (FIREBASE) LAYER ============================= */
+let fs=null, auth=null;
+window.FB_READY=false; window.__ME=null; window.__BUSY=false;
+const UNSUBS=[];
+const SYNC={ snap:{companies:{},employees:{},family:{},payments:{},cardTemplates:{},auditLog:{},ids:{}}, meta:{settings:'',counter:''}, timer:null };
+const SYNC_COLLS=['companies','employees','family','payments'];
+
+function stable(v){
+  if(Array.isArray(v)) return '['+v.map(x=>{ const s=stable(x); return s===undefined?'null':s; }).join(',')+']';
+  if(v && typeof v==='object') return '{'+Object.keys(v).sort().filter(k=>v[k]!==undefined).map(k=>JSON.stringify(k)+':'+stable(v[k])).join(',')+'}';
+  return JSON.stringify(v);
+}
+function myRole(){ return window.__ME && window.__ME.role; }
+function canWriteData(){ return ['Administrator','Supervisor','User'].includes(myRole()); }
+function canWriteConfig(){ return ['Administrator','Supervisor'].includes(myRole()); }
+function currentUser(){ return window.__ME; }
+function syncFail(e){
+  if(window.__failing) return; window.__failing=true;
+  const denied=e && (e.code==='permission-denied' || /permission|insufficient/i.test(e.message||''));
+  alert((denied? 'You do not have permission to make that change, or the database rules have not been published yet.' : 'Your last change could not be saved: '+((e&&e.message)||e))+'\n\nThe page will now reload to show the saved data.');
+  location.reload();
+}
+
+/* ---------- saving: every change made anywhere in the app is compared with what the cloud has and only the differences are written ---------- */
+function saveDB(){ if(window.FB_READY) scheduleSync(); return true; }
+function scheduleSync(){ clearTimeout(SYNC.timer); SYNC.timer=setTimeout(()=>{ SYNC.timer=null; flushSync().catch(syncFail); },150); }
+window.addEventListener('beforeunload',()=>{ if(SYNC.timer){ clearTimeout(SYNC.timer); SYNC.timer=null; flushSync().catch(()=>{}); } });
+
+function buildSyncOps(){
+  const ops=[];
+  const addOps=(name,arr)=>{
+    const snap=SYNC.snap[name], seen=new Set();
+    (arr||[]).forEach(o=>{
+      if(!o||!o.id) return; seen.add(o.id);
+      const js=stable(o);
+      if(snap[o.id]!==js) ops.push({k:'set',coll:name,id:o.id,data:JSON.parse(JSON.stringify(o)),js});
+    });
+    Object.keys(snap).forEach(id=>{ if(!seen.has(id)) ops.push({k:'del',coll:name,id}); });
+  };
+  if(canWriteData()){
+    SYNC_COLLS.forEach(n=>addOps(n,DB[n]));
+    DB.employees.filter(e=>e.id && !(e.id in SYNC.snap.employees) && e.membershipId).forEach(e=>{
+      ops.push({k:'set',coll:'ids',id:e.membershipId,data:{employeeId:e.id},js:'1'});   // reserves the number so it can never be issued twice
+    });
+    const seq=DB.settings.membershipSeq||0, cs=stable({membershipSeq:seq});
+    if(cs!==SYNC.meta.counter) ops.push({k:'set',path:'meta/counter',data:{membershipSeq:seq},metaKey:'counter',js:cs});
+  }
+  if(canWriteConfig()){
+    addOps('cardTemplates', DB.settings.cardTemplates||[]);
+    const rest=Object.assign({},DB.settings); delete rest.cardTemplates; delete rest.membershipSeq;
+    const ss=stable(rest);
+    if(ss!==SYNC.meta.settings) ops.push({k:'set',path:'meta/settings',data:JSON.parse(JSON.stringify(rest)),metaKey:'settings',js:ss});
+  }
+  DB.auditLog.forEach(l=>{ if(l.id && !SYNC.snap.auditLog[l.id]) ops.push({k:'set',coll:'auditLog',id:l.id,data:JSON.parse(JSON.stringify(l)),js:'1'}); });
+  return ops;
+}
+async function flushSync(){
+  if(!window.FB_READY || !window.__ME) return;
+  const ops=buildSyncOps(); if(!ops.length) return;
+  ops.forEach(o=>{
+    if(o.metaKey) SYNC.meta[o.metaKey]=o.js;
+    else if(o.k==='set') SYNC.snap[o.coll][o.id]=o.js;
+    else delete SYNC.snap[o.coll][o.id];
+  });
+  for(let i=0;i<ops.length;i+=400){
+    const batch=fs.batch();
+    ops.slice(i,i+400).forEach(o=>{
+      const ref=o.path? fs.doc(o.path) : fs.collection(o.coll).doc(o.id);
+      if(o.k==='set') batch.set(ref,o.data); else batch.delete(ref);
+    });
+    await batch.commit();
+  }
+}
+
+/* ---------- live updates from other staff ---------- */
+let _rrTimer=null;
+function scheduleRerender(){
+  if(!window.__ME) return;
+  clearTimeout(_rrTimer);
+  _rrTimer=setTimeout(function tryRender(){
+    const h=(location.hash||'#dashboard').split('?')[0];
+    if(['#cardDesigner','#settings'].includes(h)) return;
+    const ae=document.activeElement, typing=ae && ['INPUT','SELECT','TEXTAREA'].includes(ae.tagName);
+    const modal=(document.getElementById('modalRoot').innerHTML||'').trim()!=='';
+    if(typing||modal){ _rrTimer=setTimeout(tryRender,2500); return; }
+    try{ route(); }catch(e){}
+  },400);
+}
+function listenColl(name,getArr,sorter){
+  return new Promise((resolve,reject)=>{
+    let first=true;
+    UNSUBS.push(fs.collection(name).onSnapshot(snap=>{
+      const arr=getArr(); let changed=false;
+      snap.docChanges().forEach(ch=>{
+        const id=ch.doc.id;
+        if(ch.type==='removed'){ const i=arr.findIndex(o=>o.id===id); if(i>=0){ arr.splice(i,1); changed=true; } delete SYNC.snap[name][id]; return; }
+        const data=Object.assign({},ch.doc.data(),{id});
+        const js=stable(data);
+        if(SYNC.snap[name][id]===js) return;
+        SYNC.snap[name][id]=js;
+        const i=arr.findIndex(o=>o.id===id); if(i>=0) arr[i]=data; else arr.push(data);
+        changed=true;
+      });
+      if(sorter) arr.sort(sorter);
+      if(first){ first=false; resolve(); } else if(changed) scheduleRerender();
+    }, err=>{ if(first){ first=false; reject(err); } else console.error(err); }));
+  });
+}
+function listenDocs(path,apply){
+  return new Promise((resolve,reject)=>{
+    let first=true;
+    UNSUBS.push(fs.doc(path).onSnapshot(d=>{
+      const changed=apply(d.exists? d.data():null);
+      if(first){ first=false; resolve(); } else if(changed) scheduleRerender();
+    }, err=>{ if(first){ first=false; reject(err); } }));
+  });
+}
+function listenAudit(){
+  return new Promise((resolve,reject)=>{
+    let first=true;
+    UNSUBS.push(fs.collection('auditLog').orderBy('ts','desc').limit(200).onSnapshot(snap=>{
+      const docs=snap.docs.map(d=>Object.assign({},d.data(),{id:d.id}));
+      docs.forEach(d=>{ SYNC.snap.auditLog[d.id]='1'; });
+      const pending=DB.auditLog.filter(l=>!SYNC.snap.auditLog[l.id]);
+      DB.auditLog=[...pending,...docs].sort((a,b)=>String(b.ts).localeCompare(String(a.ts)));
+      if(first){ first=false; resolve(); }
+    }, err=>{ if(first){ first=false; reject(err); } }));
+  });
+}
+function listenUsers(){
+  return new Promise((resolve,reject)=>{
+    let first=true;
+    UNSUBS.push(fs.collection('users').onSnapshot(snap=>{
+      DB.users=snap.docs.map(d=>Object.assign({},d.data(),{id:d.id}));
+      const me=DB.users.find(u=>u.id===window.__ME.uid);
+      if(me){ window.__ME.role=me.role; window.__ME.name=me.name; }
+      else if(!first && window.__ME){ alert('Your access has been removed by the administrator.'); auth.signOut().then(()=>location.reload()); return; }
+      if(first){ first=false; resolve(); } else scheduleRerender();
+    }, err=>{ if(first){ first=false; reject(err); } }));
+  });
+}
+function listenPhotos(){
+  UNSUBS.push(fs.collection('photos').onSnapshot(snap=>{
+    let changed=false;
+    snap.docChanges().forEach(ch=>{
+      if(ch.type==='removed'){ if(PHOTOS[ch.doc.id]){ delete PHOTOS[ch.doc.id]; changed=true; } }
+      else { const d=ch.doc.data().data; if(PHOTOS[ch.doc.id]!==d){ PHOTOS[ch.doc.id]=d; changed=true; } }
+    });
+    if(changed) scheduleRerender();
+  }, err=>console.error(err)));
+}
+async function startData(){
+  UNSUBS.splice(0).forEach(u=>{ try{u();}catch(e){} });
+  Object.keys(SYNC.snap).forEach(k=>{ SYNC.snap[k]={}; }); SYNC.meta={settings:'',counter:''};
+  const keepName=DB.settings&&DB.settings.orgName, keepLogo=DB.settings&&DB.settings.logo;
+  DB={ companies:[], employees:[], family:[], payments:[], users:[], auditLog:[], settings:{ cardTemplates:[] } };
+  if(keepName) DB.settings.orgName=keepName; if(keepLogo) DB.settings.logo=keepLogo;
+  const byOrder=(a,b)=>((a.order===undefined?999:a.order)-(b.order===undefined?999:b.order));
+  await Promise.all([
+    listenColl('companies',()=>DB.companies),
+    listenColl('employees',()=>DB.employees),
+    listenColl('family',()=>DB.family),
+    listenColl('payments',()=>DB.payments),
+    listenColl('cardTemplates',()=>DB.settings.cardTemplates,byOrder),
+    listenDocs('meta/settings',data=>{
+      if(!data) return false; const js=stable(data); if(js===SYNC.meta.settings) return false;
+      SYNC.meta.settings=js; Object.keys(data).forEach(k=>{ DB.settings[k]=data[k]; }); applyBranding(); return true; }),
+    listenDocs('meta/counter',data=>{
+      if(!data) return false; const seq=data.membershipSeq||0, js=stable({membershipSeq:seq}); if(js===SYNC.meta.counter) return false;
+      SYNC.meta.counter=js; DB.settings.membershipSeq=seq; return true; }),
+    listenUsers(), listenAudit()
+  ]);
+  listenPhotos();
+  window.FB_READY=true;
+  ensureSettings();
+}
+async function clearIdReservations(){
+  const snap=await fs.collection('ids').get(); const ids=snap.docs.map(d=>d.id);
+  for(let i=0;i<ids.length;i+=400){ const b=fs.batch(); ids.slice(i,i+400).forEach(id=>b.delete(fs.collection('ids').doc(id))); await b.commit(); }
+  SYNC.snap.ids={};
+}
+async function clearAuditCloud(){
+  const snap=await fs.collection('auditLog').get(); const ids=snap.docs.map(d=>d.id);
+  for(let i=0;i<ids.length;i+=400){ const b=fs.batch(); ids.slice(i,i+400).forEach(id=>b.delete(fs.collection('auditLog').doc(id))); await b.commit(); }
+  SYNC.snap.auditLog={}; DB.auditLog=[];
+}
+
+/* ---------- photos ---------- */
+let PHOTOS={};
+function photoKey(kind,id){ return kind+':'+id; }
+function photoOf(obj,kind){ return (obj && (PHOTOS[photoKey(kind,obj.id)] || obj.photo)) || ''; }
+function savePhoto(obj,kind,dataUrl){
+  const key=photoKey(kind,obj.id);
+  if(!window.FB_READY) return Promise.resolve();
+  if(!dataUrl){ delete PHOTOS[key]; obj.photo=''; return fs.collection('photos').doc(key).delete().catch(syncFail); }
+  PHOTOS[key]=dataUrl; obj.photo='';
+  return fs.collection('photos').doc(key).set({data:dataUrl}).catch(syncFail);
+}
+function deletePhotoFor(kind,id){
+  const key=photoKey(kind,id); delete PHOTOS[key];
+  if(window.FB_READY && canWriteData()) return fs.collection('photos').doc(key).delete().catch(()=>{});
+  return Promise.resolve();
+}
+async function chunkDelete(coll,ids){
+  for(let i=0;i<ids.length;i+=400){ const b=fs.batch(); ids.slice(i,i+400).forEach(id=>b.delete(fs.collection(coll).doc(id))); await b.commit(); }
+}
+async function clearAllPhotos(){ const keys=Object.keys(PHOTOS); PHOTOS={}; if(window.FB_READY) await chunkDelete('photos',keys); }
+async function restorePhotos(ph){
+  ph=ph||{}; const old=Object.keys(PHOTOS).filter(k=>!(k in ph));
+  PHOTOS=Object.assign({},ph);
+  if(!window.FB_READY) return;
+  await chunkDelete('photos',old);
+  const keys=Object.keys(ph);
+  for(let i=0;i<keys.length;i+=100){ const b=fs.batch(); keys.slice(i,i+100).forEach(k=>b.set(fs.collection('photos').doc(k),{data:ph[k]})); await b.commit(); }
+}
+
+/* ---------- sign-in screens ---------- */
+function authErrText(e){
+  const c=(e&&e.code)||'';
+  if(['auth/wrong-password','auth/user-not-found','auth/invalid-credential','auth/invalid-login-credentials','auth/invalid-email'].includes(c)) return 'Incorrect email or password.';
+  if(c==='auth/too-many-requests') return 'Too many attempts. Please wait a few minutes and try again.';
+  if(c==='auth/network-request-failed') return 'No internet connection. Please check your connection and try again.';
+  if(c==='auth/email-already-in-use') return 'That email already has a login. If it belongs to a former user, delete it in the Firebase console (Authentication) first, or ask them to use “Forgot password”.';
+  if(c==='auth/weak-password') return 'The password must be at least 6 characters.';
+  if(c==='auth/operation-not-allowed') return 'Email/password sign-in is not switched on in Firebase (Authentication → Sign-in method).';
+  if(c==='auth/unauthorized-domain') return 'This web address is not approved in Firebase yet. In Firebase: Authentication → Settings → Authorized domains → add this website’s domain.';
+  if(c==='permission-denied') return 'The database rules have not been published yet. In Firebase: Firestore Database → Rules → paste the rules from the setup guide → Publish.';
+  return (e&&e.message)||String(e);
+}
+function authFieldsKey(ev,fn){ if(ev.key==='Enter') fn(); }
+function showAuth(mode, extra){
+  const bl=document.getElementById('bootLoader'); if(bl) bl.remove();
+  document.getElementById('appRoot').classList.add('hidden');
+  document.getElementById('loginScreen').classList.remove('hidden');
+  applyBranding();
+  const sub=document.getElementById('authSub'), p=document.getElementById('authPanel');
+  const err='<div id="authErr" class="hidden text-sm text-dangerc bg-[#FBE9E9] rounded-lg px-3 py-2 mb-3"></div>';
+  const lab=t=>`<label class="text-xs font-semibold text-muted">${t}</label>`;
+  const inp='class="w-full mt-1 mb-3 border rounded-lg px-3 py-2.5"';
+  if(mode==='connect'){
+    sub.textContent='Connect to your Firebase project';
+    p.innerHTML=err+`<p class="text-sm mb-3 leading-relaxed">Paste the <b>firebaseConfig</b> block from your Firebase project (Project settings → Your apps → Web app). You only need to do this once on this device.</p>
+      <textarea id="fb_cfg" rows="8" class="w-full border rounded-lg px-3 py-2 font-mono text-xs mb-3" placeholder='const firebaseConfig = {\n  apiKey: "...",\n  authDomain: "...",\n  projectId: "...",\n  ...\n};'></textarea>
+      <button onclick="doConnect()" class="btn btn-primary w-full justify-center">Connect</button>${extra?`<p class="text-xs text-muted mt-3">${esc(extra)}</p>`:''}`;
+  } else if(mode==='setup'){
+    sub.textContent='First-time setup';
+    p.innerHTML=err+`<h2 class="font-display font-bold mb-1">Create the administrator account</h2>
+      <p class="text-xs text-muted mb-4 leading-relaxed">This first account controls everything and can add the rest of your staff. Do this now — right after setup — and keep the password safe.</p>
+      ${lab('Your name')}<input id="su_name" ${inp}>${lab('Email')}<input id="su_email" type="email" ${inp}>
+      ${lab('Password (at least 6 characters)')}<input id="su_pass" type="password" ${inp}>${lab('Repeat password')}<input id="su_pass2" type="password" ${inp} onkeydown="authFieldsKey(event,doSetupAdmin)">
+      <button onclick="doSetupAdmin()" class="btn btn-primary w-full justify-center">Create administrator &amp; continue</button>`;
+  } else if(mode==='login'){
+    sub.textContent='Sign in to continue';
+    p.innerHTML=err+`${lab('Email')}<input id="loginEmail" type="email" ${inp} autocomplete="username">${lab('Password')}<input id="loginPass" type="password" ${inp} autocomplete="current-password" onkeydown="authFieldsKey(event,doLogin)">
+      <button onclick="doLogin()" class="btn btn-primary w-full justify-center">Sign in</button>
+      <button onclick="doForgot()" class="w-full text-center text-xs text-brand-500 font-semibold mt-3">Forgot password?</button>`;
+  } else if(mode==='noaccess'){
+    sub.textContent='Almost there';
+    p.innerHTML=`<p class="text-sm leading-relaxed mb-4">You are signed in as <b>${esc(extra||'')}</b>, but this account has not been given access yet. Ask your administrator to add you under <b>Users</b>.</p><button onclick="auth.signOut().then(()=>location.reload())" class="btn btn-outline w-full justify-center">Sign out</button>`;
+  } else if(mode==='nolib'){
+    sub.textContent='Cannot connect';
+    p.innerHTML=`<p class="text-sm leading-relaxed mb-4">The Firebase tools could not be loaded. Check the internet connection (or any network filter that blocks Google services) and reload.</p><button onclick="location.reload()" class="btn btn-primary w-full justify-center">Reload</button>`;
+  } else {
+    sub.textContent='Something went wrong';
+    p.innerHTML=`<div class="text-sm text-dangerc bg-[#FBE9E9] rounded-lg px-3 py-2 mb-4">${esc(authErrText(extra))}</div><div class="flex gap-2"><button onclick="location.reload()" class="btn btn-primary flex-1 justify-center">Reload</button><button onclick="auth&&auth.signOut().then(()=>location.reload())" class="btn btn-outline flex-1 justify-center">Sign out</button></div>`;
+  }
+}
+function authMsg(t){ const e=document.getElementById('authErr'); if(!e){ alert(t); return; } e.textContent=t; e.classList.remove('hidden'); }
+function parseFirebaseConfig(text){
+  text=(text||'').trim(); if(!text) return null;
+  try{ const j=JSON.parse(text); if(j.apiKey&&j.projectId) return j; }catch(e){}
+  const cfg={};
+  ['apiKey','authDomain','projectId','storageBucket','messagingSenderId','appId','measurementId'].forEach(k=>{
+    const m=text.match(new RegExp('["\']?'+k+'["\']?\\s*:\\s*["\']([^"\']+)["\']')); if(m) cfg[k]=m[1];
+  });
+  return (cfg.apiKey && cfg.projectId)? cfg : null;
+}
+function doConnect(){
+  const cfg=parseFirebaseConfig(document.getElementById('fb_cfg').value);
+  if(!cfg){ authMsg('That does not look like a firebaseConfig block. Copy everything from “const firebaseConfig = {” to the closing “};”.'); return; }
+  localStorage.setItem('cms_fb_config',JSON.stringify(cfg)); location.reload();
+}
+async function doLogin(){
+  const email=(document.getElementById('loginEmail').value||'').trim(), pass=document.getElementById('loginPass').value;
+  if(!email||!pass){ authMsg('Please enter your email and password.'); return; }
+  try{ await auth.signInWithEmailAndPassword(email,pass); }catch(e){ authMsg(authErrText(e)); }
+}
+async function doForgot(){
+  const email=(document.getElementById('loginEmail').value||'').trim();
+  if(!email){ authMsg('Type your email above first, then press “Forgot password?” again.'); return; }
+  try{ await auth.sendPasswordResetEmail(email); authMsg('If that email has an account, a reset link has been sent. Check your inbox.'); }catch(e){ authMsg(authErrText(e)); }
+}
+async function doSetupAdmin(){
+  const name=document.getElementById('su_name').value.trim(), email=document.getElementById('su_email').value.trim(), p1=document.getElementById('su_pass').value, p2=document.getElementById('su_pass2').value;
+  if(!name||!email||!p1){ authMsg('Please fill in every field.'); return; }
+  if(p1.length<6){ authMsg('The password must be at least 6 characters.'); return; }
+  if(p1!==p2){ authMsg('The two passwords do not match.'); return; }
+  window.__BUSY=true; let cred=null;
+  try{
+    cred=await auth.createUserWithEmailAndPassword(email,p1);
+    const uid=cred.user.uid, b=fs.batch();
+    b.set(fs.doc('users/'+uid),{name,email,username:email,role:'Administrator',createdAt:new Date().toISOString()});
+    b.set(fs.doc('meta/init'),{done:true,adminUid:uid,at:new Date().toISOString()});
+    await b.commit();
+    window.__BUSY=false; await handleUser(cred.user);
+  }catch(e){
+    window.__BUSY=false;
+    if(cred&&cred.user){ try{ await cred.user.delete(); }catch(x){} }
+    authMsg(authErrText(e));
+  }
+}
+async function handleUser(user){
+  if(window.__handlingUid===user.uid) return;      // the same sign-in can be reported twice; only handle it once
+  window.__handlingUid=user.uid;
+  try{
+    const p=await fs.doc('users/'+user.uid).get();
+    if(!p.exists){ window.__handlingUid=null; showAuth('noaccess', user.email); return; }
+    const d=p.data();
+    window.__ME=Object.assign({},d,{id:user.uid,uid:user.uid,username:d.username||d.email||user.email});
+    await startData();
+    boot();
+    logAction('Signed in');
+  }catch(e){ window.__handlingUid=null; showAuth('error', e); }
+}
+function doLogout(){
+  logAction('Signed out');
+  clearTimeout(SYNC.timer);
+  Promise.race([ flushSync().catch(()=>{}), new Promise(r=>setTimeout(r,2500)) ]).then(()=>auth.signOut()).then(()=>location.reload());
+}
+
+/* ---------- connection settings ---------- */
+function loadSavedConfig(){ try{ return JSON.parse(localStorage.getItem('cms_fb_config')); }catch(e){ return null; } }
+async function fetchHostingConfig(){
+  try{ const r=await fetch('/__/firebase/init.json',{cache:'no-store'}); if(!r.ok) return null; const j=await r.json(); return (j&&j.apiKey)? j : null; }catch(e){ return null; }
+}
+async function cloudStart(){
+  try{ const b=JSON.parse(localStorage.getItem('cms_brand')||'null'); if(b){ if(b.orgName) DB.settings.orgName=b.orgName; DB.settings.logo=b.logo||''; } }catch(e){}
+  if(!(window.firebase && firebase.auth && firebase.firestore)){ showAuth('nolib'); return; }
+  const cfg=window.__FB_CONFIG__ || loadSavedConfig() || await fetchHostingConfig();
+  if(!cfg){ showAuth('connect'); return; }
+  window.__FB_ACTIVE_CFG=cfg;
+  try{
+    firebase.initializeApp(cfg);
+    auth=firebase.auth(); fs=firebase.firestore();
+    try{ await fs.enablePersistence({synchronizeTabs:true}); }catch(e){ /* works without offline cache */ }
+  }catch(e){ showAuth('connect', 'Could not start Firebase with those settings: '+(e&&e.message||e)); return; }
+  auth.onAuthStateChanged(async user=>{
+    if(window.__BUSY) return;
+    if(!user){
+      UNSUBS.splice(0).forEach(u=>{ try{u();}catch(e){} });
+      window.__ME=null; window.FB_READY=false; window.__handlingUid=null;
+      let open=false;
+      try{ const s=await fs.doc('meta/init').get(); open=!s.exists; }catch(e){ showAuth('error', e); return; }
+      showAuth(open?'setup':'login'); return;
+    }
+    await handleUser(user);
+  });
+}
+function cloudCard(){
+  const c=window.__FB_ACTIVE_CFG||{}, embedded=!!window.__FB_CONFIG__;
+  return card(`<div class="p-5"><h3 class="font-display font-bold mb-1">Cloud Connection</h3>
+    <p class="text-xs text-muted mb-3">All staff share one live database. Changes appear for everyone within a second or two.</p>
+    ${infoRow('Firebase project', c.projectId||'—')}${infoRow('Signed in as', currentUser().username||'')}
+    <div class="flex gap-2 flex-wrap mt-4"><button class="btn btn-outline text-sm" onclick="downloadConfiguredCopy()">⭳ Download copy with settings built in</button>
+    ${embedded?'':`<button class="btn btn-ghost text-sm" onclick="disconnectCloud()">Disconnect this browser</button>`}</div>
+    <p class="text-xs text-muted mt-3 leading-relaxed">“Copy with settings built in” is the file to upload to your web host, so staff never have to paste the connection details themselves.</p></div>`);
+}
+async function downloadConfiguredCopy(){
+  try{
+    const url=location.href.split('#')[0].split('?')[0];
+    const r=await fetch(url,{cache:'no-store'}); if(!r.ok) throw new Error('fetch');
+    let html=await r.text();
+    const cfg=JSON.stringify(window.__FB_ACTIVE_CFG);
+    html=html.replace(/window\.__FB_CONFIG__=[^;]*;\/\*CONFIG\*\//, ()=>'window.__FB_CONFIG__='+cfg+';/*CONFIG*/');
+    const a=document.createElement('a'); a.href=URL.createObjectURL(new Blob([html],{type:'text/html'})); a.download='index.html'; a.click();
+    toast('Downloaded index.html — upload this file to your web host');
+  }catch(e){ alert('Could not prepare the file. This works when the app is opened from your web host (not from a file on your computer).'); }
+}
+function disconnectCloud(){ if(!confirm('Disconnect this browser from the Firebase project? You will be asked to connect again.')) return; localStorage.removeItem('cms_fb_config'); auth.signOut().then(()=>location.reload()); }
+
+/* ---------- users (Firebase sign-in accounts + role profiles) ---------- */
+function renderUsers(){
+  const app=document.getElementById('app'), me=currentUser();
+  app.innerHTML = pageHeader('Users','Staff who can sign in to this system',`<button class="btn btn-primary" onclick="openUserForm()">+ Add User</button>`) +
+  card(`<table class="w-full"><thead><tr><th>Name</th><th>Email</th><th>Role</th><th></th></tr></thead><tbody class="divide-y divide-[#EEF3F9]">
+    ${DB.users.map(u=>`<tr><td class="font-semibold">${esc(u.name)}</td><td class="text-sm">${esc(u.email||u.username)}</td><td><span class="status-pill badge-new">${esc(u.role)}</span></td>
+    <td class="text-right no-print whitespace-nowrap"><button class="text-xs text-brand-500 font-semibold mr-3" onclick="openUserForm('${u.id}')">Edit</button><button class="text-xs text-brand-500 font-semibold mr-3" onclick="sendReset('${esc(u.email||'')}')">Reset password</button>${u.id!==me.uid?`<button class="text-xs text-dangerc font-semibold" onclick="deleteUser('${u.id}')">Remove</button>`:''}</td></tr>`).join('')}
+  </tbody></table>`) +
+  `<div class="mt-4 text-xs text-muted leading-relaxed">Roles — <b>Administrator</b>: full access. <b>Supervisor</b>: everything except user management and resets. <b>User</b>: add &amp; edit records, no deleting. <b>Viewer</b>: read-only. These roles are enforced by the database itself, not just by the screens.</div>`;
+}
+function openUserForm(id){
+  const u=id? DB.users.find(x=>x.id===id): null;
+  const body=`<div class="grid sm:grid-cols-2 gap-4">
+    ${field('Full Name*', inputText('uf_name', u?.name), true)}
+    ${u? field('Email', `<input value="${esc(u.email||u.username)}" disabled class="w-full border rounded-lg px-3 py-2.5 opacity-70">`, true) : field('Email*', inputText('uf_email',''), true)}
+    ${u? '' : field('Temporary password* (min. 6 characters)', inputText('uf_pass',''), true)}
+    ${field('Role', selectHtml('uf_role',['Administrator','Supervisor','User','Viewer'], u?.role||'User'), true)}
+  </div>${u?'':'<p class="text-xs text-muted mt-3">Give the person their email and temporary password. They can change it any time with “Forgot password?” on the sign-in screen.</p>'}`;
+  openModal(u?'Edit User':'Add User', body, `<button class="btn btn-ghost" onclick="closeModal()">Cancel</button><button class="btn btn-primary" onclick="saveUser('${id||''}')">Save</button>`);
+}
+async function createAuthUser(email,password){
+  let sec=firebase.apps.find(a=>a.name==='secondary');
+  if(!sec) sec=firebase.initializeApp(firebase.app().options,'secondary');
+  const cred=await sec.auth().createUserWithEmailAndPassword(email,password);
+  const uid=cred.user.uid; await sec.auth().signOut(); return uid;
+}
+async function saveUser(id){
+  const name=document.getElementById('uf_name').value.trim(), role=document.getElementById('uf_role').value;
+  if(!name){ alert('Please enter the name.'); return; }
+  try{
+    if(id){
+      if(id===currentUser().uid && role!=='Administrator'){ alert('You cannot remove your own Administrator role.'); return; }
+      await fs.doc('users/'+id).update({name,role}); logAction('Updated user '+name);
+    } else {
+      const email=document.getElementById('uf_email').value.trim(), pass=document.getElementById('uf_pass').value;
+      if(!email||!pass){ alert('Email and password are required.'); return; }
+      if(pass.length<6){ alert('The password must be at least 6 characters.'); return; }
+      const uid=await createAuthUser(email,pass);
+      await fs.doc('users/'+uid).set({name,email,username:email,role,createdAt:new Date().toISOString()});
+      logAction('Added user '+email);
+    }
+    closeModal(); toast('User saved');
+  }catch(e){ alert(authErrText(e)); }
+}
+async function deleteUser(id){
+  const u=DB.users.find(x=>x.id===id); if(!u) return;
+  if(!confirm('Remove access for '+u.name+'? They will no longer be able to open the system.')) return;
+  try{ await fs.doc('users/'+id).delete(); logAction('Removed user '+(u.email||u.name)); toast('User removed'); }catch(e){ alert(authErrText(e)); }
+}
+async function sendReset(email){
+  if(!email){ alert('This user has no email on file.'); return; }
+  try{ await auth.sendPasswordResetEmail(email); toast('Password reset email sent to '+email); }catch(e){ alert(authErrText(e)); }
+}
+
+/* ============================= INIT ============================= */
+(async function start(){
+  const [tailwindOk, chartOk, qrOk, xlsxOk, fbOk] = await Promise.all([
+    window.LIBS.tailwind, window.LIBS.chart, window.LIBS.qrcode, window.LIBS.xlsx, window.LIBS.firebase
+  ]);
+  window.LIBS_OK = { tailwind: !!(tailwindOk && window.tailwind), chart: !!(chartOk && window.Chart), qrcode: !!(qrOk && window.QRCode), xlsx: !!(xlsxOk && window.XLSX), firebase: !!(fbOk && window.firebase) };
+  const missing=[];
+  if(!window.LIBS_OK.tailwind) missing.push('page styling');
+  if(!window.LIBS_OK.chart) missing.push('charts');
+  if(!window.LIBS_OK.qrcode) missing.push('QR codes');
+  if(!window.LIBS_OK.xlsx) missing.push('Excel export');
+  if(missing.length){
+    const b=document.getElementById('netBanner');
+    b.style.display='block';
+    b.innerHTML = '⚠️ Could not load: <b>'+missing.join(', ')+'</b> — your internet connection or network filter blocked these. Everything else still works. Reload on a different network/device to restore full functionality.';
+  }
+  applyTheme();
+  cloudStart();
+})();
+</script>
+</body>
+</html>
