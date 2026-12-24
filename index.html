@@ -144,7 +144,7 @@ window.LIBS.firebase = (function(){
       <p id="authSub" class="text-brand-100 text-sm mt-1"></p>
     </div>
     <div id="authPanel" class="bg-white rounded-2xl shadow-card p-6"></div>
-    <p class="text-center text-[11px] text-brand-100 mt-4">Cloud build 2026-12-22-c1 · Firebase</p>
+    <p class="text-center text-[11px] text-brand-100 mt-4">Cloud build 2026-12-23-c2 · Firebase</p>
   </div>
 </div>
 
@@ -191,7 +191,7 @@ window.LIBS.firebase = (function(){
 <script>
 /* ============================= DATA LAYER ============================= */
 const DB_KEY='cms_v1_data';
-let DB={companies:[],employees:[],family:[],payments:[],users:[],auditLog:[],settings:{orgName:'Corporate Membership System',cardTemplates:[]}}, THEME_KEY='cms_theme', SESSION_KEY='cms_session';
+let DB={companies:[],employees:[],family:[],payments:[],flights:[],users:[],auditLog:[],settings:{orgName:'Corporate Membership System',cardTemplates:[]}}, THEME_KEY='cms_theme', SESSION_KEY='cms_session';
 let charts={};
 
 function uid(p){ return (p||'id')+'_'+Math.random().toString(36).slice(2,9)+Date.now().toString(36).slice(-4); }
@@ -264,7 +264,8 @@ function seedDB(){
       }
     }
   });
-  return { companies, employees, family, payments,
+  const flights=makeDemoFlights(companies);
+  return { companies, employees, family, payments, flights,
     users:[
       {id:uid('u'), username:'admin', password:'admin123', name:'System Administrator', role:'Administrator'},
       {id:uid('u'), username:'super', password:'super123', name:'Office Supervisor', role:'Supervisor'},
@@ -278,6 +279,7 @@ function seedDB(){
 
 function migrateData(){
   let changed=false;
+  if(!DB.flights){ DB.flights=[]; changed=true; }
   const seqByEmp={};
   (DB.family||[]).forEach(f=>{
     const emp=DB.employees.find(e=>e.id===f.employeeId);
@@ -330,6 +332,7 @@ const ROUTES=[
   {hash:'#family', label:'Family Members', icon:'👨‍👩‍👧'},
   {hash:'#payments', label:'Payments', icon:'💳'},
   {hash:'#renewals', label:'Renewals', icon:'🔄'},
+  {hash:'#flights', label:'Flights', icon:'✈️'},
   {hash:'#reports', label:'Reports', icon:'🖨️'},
   {hash:'#cardDesigner', label:'Card Designer', icon:'🎨'},
   {hash:'#users', label:'Users', icon:'🔐'},
@@ -360,6 +363,7 @@ function route(){
     case '#family': return renderFamilyList();
     case '#payments': return renderPaymentsList();
     case '#renewals': return renderRenewals();
+    case '#flights': return renderFlightsList();
     case '#reports': return renderReports();
     case '#users': return can('manageUsers')? renderUsers(): renderDashboard();
     case '#settings': return renderSettings();
@@ -486,7 +490,8 @@ function renderDashboard(){
       ${companies.filter(c=>c.lastRenewedDate).sort((a,b)=>b.lastRenewedDate.localeCompare(a.lastRenewedDate)).slice(0,5).map(c=>rowMini(c.name, fmtDate(c.lastRenewedDate), 'Renewed')).join('') || emptyState('No renewals yet')}</div>`)}
     ${card(`<div class="p-5"><div class="flex items-center justify-between mb-3"><h3 class="font-display font-bold">Upcoming Expirations</h3><a href="#reports" class="text-xs font-semibold text-brand-500">Report</a></div>
       ${companies.filter(c=>{const d=daysBetween(todayStr(),c.membershipExpiry); return d>=0 && d<=60;}).sort((a,b)=>a.membershipExpiry.localeCompare(b.membershipExpiry)).slice(0,5).map(c=>rowMini(c.name, fmtDate(c.membershipExpiry)+' · '+daysBetween(todayStr(),c.membershipExpiry)+'d', computeStatus(c))).join('') || emptyState('Nothing expiring soon','✅')}</div>`)}
-  </div>`;
+  </div>
+  ${dashboardFlightCards()}`;
 
   Object.values(charts).forEach(c=>c && c.destroy());
   if(window.LIBS_OK && window.LIBS_OK.chart){
@@ -518,7 +523,8 @@ function renderAlertsPanel(){
   const expiredToday=DB.companies.filter(c=>daysBetween(todayStr(),c.membershipExpiry)===-1);
   const renewedToday=DB.companies.filter(c=>c.lastRenewedDate===todayStr());
   const newToday=DB.companies.filter(c=>c.dateJoined===todayStr());
-  const total=groups.reduce((s,g)=>s+g.list.length,0)+expiredToday.length+renewedToday.length+newToday.length;
+  const flightsSoon=(DB.flights||[]).filter(f=>['CONFIRMED','PENDING'].includes(f.status) && f.departureDate && [0,1].includes(daysBetween(todayStr(),f.departureDate)));
+  const total=groups.reduce((s,g)=>s+g.list.length,0)+expiredToday.length+renewedToday.length+newToday.length+flightsSoon.length;
   document.getElementById('alertDot').classList.toggle('hidden', total===0);
   let html=`<div class="max-h-96 overflow-y-auto text-sm"><div class="font-display font-bold px-1 pb-2">Notifications</div>`;
   if(total===0) html+=`<div class="text-muted text-center py-8">No alerts right now ✅</div>`;
@@ -526,6 +532,7 @@ function renderAlertsPanel(){
   expiredToday.forEach(c=> html+=`<div class="px-1 py-2 border-b border-[#EEF3F9] dark:border-[#1E3050]"><b>${esc(c.name)}</b> <span class="text-dangerc font-semibold">expired today</span></div>`);
   renewedToday.forEach(c=> html+=`<div class="px-1 py-2 border-b border-[#EEF3F9] dark:border-[#1E3050]"><b>${esc(c.name)}</b> <span class="text-okc font-semibold">renewed today</span></div>`);
   newToday.forEach(c=> html+=`<div class="px-1 py-2"><b>${esc(c.name)}</b> <span class="text-brand-500 font-semibold">joined today 🎉</span></div>`);
+  flightsSoon.forEach(f=> html+=`<div class="px-1 py-2 border-b border-[#EEF3F9] dark:border-[#1E3050] cursor-pointer" onclick="openFlightView('${f.id}')">✈️ <b>${esc(flightCompanyName(f))}</b> departs <span class="text-brand-500 font-semibold">${daysBetween(todayStr(),f.departureDate)===0?'today':'tomorrow'}</span>${f.departureTime?' at '+esc(f.departureTime):''} <span class="text-muted">(${esc(f.status)})</span></div>`);
   html+=`</div>`;
   document.getElementById('alertsPanel').innerHTML=html;
 }
@@ -618,12 +625,13 @@ function setManualStatus(id, status){
 function deleteCompany(id){
   if(!can('delete')){ alert('Only Administrators and Supervisors can delete records.'); return; }
   const c=DB.companies.find(x=>x.id===id);
-  if(!confirm(`Delete "${c.name}" and all its employees, family members and payment history? This cannot be undone.`)) return;
+  if(!confirm(`Delete "${c.name}" and all its employees, family members, flight records and payment history? This cannot be undone.`)) return;
   const empIds=companyEmployees(id).map(e=>e.id);
   empIds.forEach(eid=>{ deletePhotoFor('emp',eid); employeeFamily(eid).forEach(f=>deletePhotoFor('fam',f.id)); });
   DB.family=DB.family.filter(f=>!empIds.includes(f.employeeId));
   DB.employees=DB.employees.filter(e=>e.companyId!==id);
   DB.payments=DB.payments.filter(p=>p.companyId!==id);
+  DB.flights=(DB.flights||[]).filter(f=>f.companyId!==id);
   DB.companies=DB.companies.filter(c2=>c2.id!==id);
   saveDB(); logAction(`Deleted company "${c.name}"`); location.hash='#companies';
 }
@@ -668,7 +676,7 @@ function renderCompanyDetail(id){
   </div>
 
   <div class="border-b border-[#E1E8F0] dark:border-[#1E3050] mb-5 flex gap-1 overflow-x-auto no-print" id="companyTabs">
-    ${['Employees','Payments','Family','Membership History','Documents','Activity Log'].map((t,i)=>`<button onclick="switchCoTab(this,'${t}')" class="px-4 py-2.5 text-sm font-semibold whitespace-nowrap border-b-2 ${i===0?'border-brand-500 text-brand-500':'border-transparent text-muted'}">${t}</button>`).join('')}
+    ${['Employees','Payments','Family','Flights','Membership History','Documents','Activity Log'].map((t,i)=>`<button onclick="switchCoTab(this,'${t}')" class="px-4 py-2.5 text-sm font-semibold whitespace-nowrap border-b-2 ${i===0?'border-brand-500 text-brand-500':'border-transparent text-muted'}">${t}</button>`).join('')}
   </div>
   <div id="coTabBody"></div>
   ${remarksBlock(c)}`;
@@ -703,6 +711,8 @@ function renderCoTab(tab){
       <p class="text-sm mb-3">Store scanned CR copies, signed agreements, or ID scans here.</p>
       <p class="text-xs">File uploads require server storage (e.g. Firebase Storage) which this offline demo build does not include — this panel is ready to connect once that's set up.</p>
     </div>`);
+  } else if(tab==='Flights'){
+    wrap.innerHTML=companyFlightsTab(id);
   } else if(tab==='Activity Log'){
     const logs=DB.auditLog.filter(l=>l.action.includes(c.name));
     wrap.innerHTML = logs.length? card(`<div class="p-2">${logs.map(l=>`<div class="px-3 py-2 border-b border-[#EEF3F9] dark:border-[#1E3050] last:border-0 text-sm"><span class="text-muted text-xs">${new Date(l.ts).toLocaleString()}</span> — <b>${esc(l.user)}</b> ${esc(l.action)}</div>`).join('')}</div>`) : card(emptyState('No activity recorded for this company yet'));
@@ -968,11 +978,13 @@ function renderSearchResults(q){
   const companies=DB.companies.filter(c=> [c.name,c.crNumber,c.signatoryName,c.nationality,c.email,computeStatus(c)].join(' ').toLowerCase().includes(ql));
   const employees=DB.employees.filter(e=> [e.firstName,e.lastName,e.membershipId,e.cardNumber,e.nationality].join(' ').toLowerCase().includes(ql));
   const payments=DB.payments.filter(p=> [p.invoiceNo,p.receiptNo,String(p.amount)].join(' ').toLowerCase().includes(ql));
+  const flights=(DB.flights||[]).filter(f=> [f.ref,flightCompanyName(f),f.travelerDescription,f.companionName,f.departureFlightNo,f.arrivalFlightNo,f.status].join(' ').toLowerCase().includes(ql));
   app.innerHTML = pageHeader('Search Results', `Results for "${esc(q)}"`) +
   `<div class="space-y-6">
     ${card(`<div class="p-5"><h3 class="font-display font-bold mb-2">Companies (${companies.length})</h3>${companies.length? companies.map(c=>rowMini(c.name, c.crNumber, computeStatus(c))).join(''):emptyState('No matching companies')}</div>`)}
     ${card(`<div class="p-5"><h3 class="font-display font-bold mb-2">Employees (${employees.length})</h3>${employees.length? employees.map(e=>rowMini(e.firstName+' '+e.lastName, e.membershipId)).join(''):emptyState('No matching employees')}</div>`)}
     ${card(`<div class="p-5"><h3 class="font-display font-bold mb-2">Payments (${payments.length})</h3>${payments.length? payments.map(p=>rowMini(p.invoiceNo+' / '+p.receiptNo, fmtMoney(p.amount))).join(''):emptyState('No matching payments')}</div>`)}
+    ${card(`<div class="p-5"><h3 class="font-display font-bold mb-2">Flights (${flights.length})</h3>${flights.length? flights.map(flightMini).join(''):emptyState('No matching flight records')}</div>`)}
   </div>`;
 }
 
@@ -989,6 +1001,7 @@ function renderReports(){
     {t:'Cancelled Membership Report', d:'All cancelled / suspended companies', fn:'printCancelledReport'},
     {t:'Renewal Report', d:'Companies with renewal history', fn:'printRenewalReport'},
     {t:'Birthday Report', d:'Upcoming birthdays, employees & family', fn:'printBirthdayReport'},
+    {t:'Flight Report', d:'All travel records with status', fn:'printFlightReport'},
   ];
   app.innerHTML = pageHeader('Reports', 'Generate printable, exportable reports') +
   `<div class="grid sm:grid-cols-2 lg:grid-cols-3 gap-4 mb-8">
@@ -1106,6 +1119,7 @@ function exportTable(type){
   if(type==='companies') rows=DB.companies.map(c=>({ CompanyID:c.companyId, Name:c.name, CR:c.crNumber, Industry:c.industry, Telephone:c.telephone, Email:c.email, Status:computeStatus(c), Expiry:c.membershipExpiry, TotalPaid:totalPaid(c.id) }));
   if(type==='employees') rows=DB.employees.map(e=>({ MembershipID:e.membershipId, Name:e.firstName+' '+e.lastName, Company:DB.companies.find(c=>c.id===e.companyId)?.name, Department:e.department, Nationality:e.nationality, Age:calcAge(e.dob) }));
   if(type==='family') rows=DB.family.map(f=>({ FamilyID:f.familyId||f.membershipId||DB.employees.find(e=>e.id===f.employeeId)?.membershipId, SharedBaseID:f.membershipId||DB.employees.find(e=>e.id===f.employeeId)?.membershipId, Name:f.firstName+' '+f.lastName, Relation:f.relation, Employee:DB.employees.find(e=>e.id===f.employeeId)?.firstName+' '+DB.employees.find(e=>e.id===f.employeeId)?.lastName, Age:calcAge(f.dob), Type:calcAge(f.dob)>=18?'Adult':'Minor' }));
+  if(type==='flights') rows=DB.flights.map(f=>({ Ref:f.ref, Company:flightCompanyName(f), 'Traveler description':f.travelerDescription, 'Members':f.membersCount, 'Non-members':f.nonMembersCount, 'Companion / family':f.companionName, 'Companion / family purpose':f.companionPurpose, 'Charge per non-member per flight':f.chargeRate, 'Flights charged':f.flightsCount, 'Total charge':f.chargeTotal, 'Departure date':f.departureDate, 'Departure time':f.departureTime, 'Departure flight no.':f.departureFlightNo, 'Arrival date':f.arrivalDate, 'Arrival time':f.arrivalTime, 'Arrival flight no.':f.arrivalFlightNo, 'Processing date':f.processingDate, 'Processed by':f.processedBy, Status:f.status, Remarks:f.remarks }));
   if(type==='payments') rows=DB.payments.map(p=>({ Date:p.date, Company:DB.companies.find(c=>c.id===p.companyId)?.name, Amount:p.amount, Method:p.method, Invoice:p.invoiceNo, Receipt:p.receiptNo }));
   if(!rows.length){ alert('Nothing to export.'); return; }
   if(!(window.LIBS_OK && window.LIBS_OK.xlsx)){ alert('Excel export is unavailable right now — the export library could not be loaded (check the notice banner at the top of the page).'); return; }
@@ -1121,10 +1135,10 @@ function renderSettings(){
   app.innerHTML = pageHeader('Settings', 'Account, appearance and system information') +
   `<div class="grid lg:grid-cols-2 gap-5">
     ${can('manageUsers')?cloudCard():''}
-    ${can('configure')?orgSetupCard()+idNumberingCard():''}
+    ${can('configure')?orgSetupCard()+idNumberingCard()+flightChargeCard():''}
     ${card(`<div class="p-5"><h3 class="font-display font-bold mb-3">Your Account</h3>${infoRow('Name', u.name)}${infoRow('Username', u.username)}${infoRow('Role', u.role)}</div>`)}
     ${card(`<div class="p-5"><h3 class="font-display font-bold mb-3">Appearance</h3><div class="flex items-center justify-between"><span class="text-sm">Dark mode</span><button class="btn btn-outline" onclick="toggleTheme()">Toggle Theme</button></div></div>`)}
-    ${card(`<div class="p-5"><h3 class="font-display font-bold mb-3">System Summary</h3>${infoRow('Companies', DB.companies.length)}${infoRow('Employees', DB.employees.length)}${infoRow('Family Members', DB.family.length)}${infoRow('Payments Recorded', DB.payments.length)}${infoRow('Next Membership Sequence', formatMembershipId((DB.settings.membershipSeq||0)+1))}${infoRow('App Build', '2026-12-22-cloud1')}</div>`)}
+    ${card(`<div class="p-5"><h3 class="font-display font-bold mb-3">System Summary</h3>${infoRow('Companies', DB.companies.length)}${infoRow('Employees', DB.employees.length)}${infoRow('Family Members', DB.family.length)}${infoRow('Payments Recorded', DB.payments.length)}${infoRow('Next Membership Sequence', formatMembershipId((DB.settings.membershipSeq||0)+1))}${infoRow('App Build', '2026-12-23-cloud2')}</div>`)}
     ${card(`<div class="p-5"><h3 class="font-display font-bold mb-3">Data & Backup</h3><p class="text-xs text-muted mb-3">Every change is saved automatically to your Firebase cloud database and shared with all staff at once. Download a backup file now and then as an extra safety copy.</p>
       <div class="flex gap-2 flex-wrap"><button class="btn btn-outline" onclick="downloadBackup()">⭳ Download Backup (.json)</button><label class="btn btn-outline cursor-pointer">⭱ Restore Backup<input type="file" accept=".json" class="hidden" onchange="restoreBackup(event)"></label></div></div>`)}
   </div>
@@ -1148,7 +1162,7 @@ function restoreBackup(ev){
       if(!confirm('This will replace ALL data in the cloud database with the backup, for every user. Continue?')) return;
       const ph=data.__photos||{}, st=data.settings||{}, keepTpl=DB.settings.cardTemplates;
       await clearIdReservations();
-      DB.companies=data.companies||[]; DB.employees=data.employees||[]; DB.family=data.family||[]; DB.payments=data.payments||[];
+      DB.companies=data.companies||[]; DB.employees=data.employees||[]; DB.family=data.family||[]; DB.payments=data.payments||[]; DB.flights=data.flights||[];
       Object.keys(st).forEach(k=>{ if(k!=='cardTemplate' && k!=='cardTemplates') DB.settings[k]=st[k]; });
       if(st.cardTemplates && st.cardTemplates.length) DB.settings.cardTemplates=st.cardTemplates;
       else if(st.cardTemplate){ DB.settings.cardTemplate=st.cardTemplate; DB.settings.cardTemplates=[]; }
@@ -1216,7 +1230,7 @@ function groupOptions(cur){
 
 function ensureSettings(){
   const s=DB.settings=DB.settings||{};
-  const d={ orgName:'Corporate Membership System', logo:'', idPrefix:'CM', idUseYear:true, idDigits:6, membershipSeq:0, printMode:'card' };
+  const d={ orgName:'Corporate Membership System', logo:'', idPrefix:'CM', idUseYear:true, idDigits:6, membershipSeq:0, printMode:'card', flightRate:2500 };
   let ch=false;
   Object.keys(d).forEach(k=>{ if(s[k]===undefined){ s[k]=d[k]; ch=true; } });
   if(!s.cardTemplates || !s.cardTemplates.length){
@@ -1238,6 +1252,7 @@ function ensureSettings(){
     if(!t.front.fields.photo){ t.front.fields.photo=defaultFront().fields.photo; ch=true; }
     if(!t.back.fields.photo){ t.back.fields.photo=defaultBack().fields.photo; ch=true; }
   });
+  if(typeof backfillFlightCharges==='function') backfillFlightCharges();
   if(ch) saveDB();
 }
 
@@ -1927,7 +1942,7 @@ function resetCard(){
     <div class="grid md:grid-cols-3 gap-3">
       ${resetOption('payments','Payments & renewals',`Deletes all ${DB.payments.length} payment records and every renewal history. Companies, employees and family stay.`)}
       ${resetOption('audit','Audit log',`Clears all ${DB.auditLog.length} activity log entries.`)}
-      ${resetOption('all','Everything — start fresh',`Deletes all companies, employees, family members and payments (for example, to remove the demo data before going live) and lets you restart ID numbering.`)}
+      ${resetOption('all','Everything — start fresh',`Deletes all companies, employees, family members, payments and flight records (for example, to remove the demo data before going live) and lets you restart ID numbering.`)}
     </div></div>`;
 }
 function openResetModal(kind){
@@ -1935,7 +1950,7 @@ function openResetModal(kind){
   const info={
     payments:{title:'Reset payments & renewal history', text:`This permanently deletes <b>${DB.payments.length}</b> payment record(s) and clears every company's renewal history. Companies, employees, family members and membership dates are kept.`},
     audit:{title:'Clear audit log', text:`This permanently deletes <b>${DB.auditLog.length}</b> audit log entries.`},
-    all:{title:'Clear all data — start fresh', text:`This permanently deletes <b>${DB.companies.length}</b> companies, <b>${DB.employees.length}</b> employees, <b>${DB.family.length}</b> family members and <b>${DB.payments.length}</b> payments. User accounts, organization name/logo, card design and ID format are kept.`}
+    all:{title:'Clear all data — start fresh', text:`This permanently deletes <b>${DB.companies.length}</b> companies, <b>${DB.employees.length}</b> employees, <b>${DB.family.length}</b> family members, <b>${DB.payments.length}</b> payments and <b>${DB.flights.length}</b> flight records. User accounts, organization name/logo, card design and ID format are kept.`}
   }[kind];
   const body=`<p class="text-sm mb-4">${info.text}</p>
     ${kind==='all'?`<div class="mb-4"><label class="text-xs font-semibold text-muted block mb-1">Restart ID numbering at</label><input id="rs_start" type="number" min="1" value="1" class="w-40 border rounded-lg px-3 py-2.5"></div>`:''}
@@ -1952,19 +1967,333 @@ function doReset(kind){
   else if(kind==='audit'){ clearAuditCloud(); }
   else if(kind==='all'){
     const st=Math.max(1,parseInt(document.getElementById('rs_start').value)||1);
-    DB.companies=[]; DB.employees=[]; DB.family=[]; DB.payments=[]; DB.settings.membershipSeq=st-1; clearAllPhotos(); clearIdReservations();
+    DB.companies=[]; DB.employees=[]; DB.family=[]; DB.payments=[]; DB.flights=[]; DB.settings.membershipSeq=st-1; clearAllPhotos(); clearIdReservations();
   }
   saveDB();
   logAction({payments:'Reset all payments and renewal history', audit:'Cleared the audit log', all:'Cleared ALL data and restarted ID numbering'}[kind]);
   closeModal(); route(); toast('Reset complete');
 }
 
+/* ============================= FLIGHTS (TRAVEL TRACKING) ============================= */
+const FLIGHT_STATUSES=['CONFIRMED','PENDING','DECLINED','CANCELLED'];
+function flightBadge(st){
+  const m={CONFIRMED:'badge-active',PENDING:'badge-soon',DECLINED:'badge-expired',CANCELLED:'badge-cancelled'};
+  return `<span class="status-pill ${m[st]||'badge-cancelled'}">${esc(st||'—')}</span>`;
+}
+function flightCompanyName(f){ const c=DB.companies.find(x=>x.id===f.companyId); return c? c.name : (f.companyName||'—'); }
+function fmtDT(d,t){ return d? fmtDate(d)+(t? ' · '+esc(t):'') : '—'; }
+function flightSortKey(f){ return (f.departureDate||f.arrivalDate||'')+' '+(f.departureTime||f.arrivalTime||''); }
+function nextFlightRef(){
+  const y=new Date().getFullYear(); let max=0;
+  (DB.flights||[]).forEach(f=>{ const m=/^FL-(\d{4})-(\d+)$/.exec(f.ref||''); if(m && Number(m[1])===y) max=Math.max(max,Number(m[2])); });
+  return 'FL-'+y+'-'+String(max+1).padStart(4,'0');
+}
+function paxText(f){
+  const m=Number(f.membersCount)||0, n=Number(f.nonMembersCount)||0;
+  return `${m} member${m===1?'':'s'}${n? ' + '+n+' non-member'+(n===1?'':'s') : ''}`;
+}
+/* ---------- charges: non-members x amount x number of flights ---------- */
+function fmtNum(n){ return Number(n||0).toLocaleString('en-US',{maximumFractionDigits:2}); }
+function defaultFlightRate(){ const r=Number(DB.settings&&DB.settings.flightRate); return isNaN(r)||r<0? 2500 : r; }
+function flightAutoCountOf(f){ return ((f.departureDate||f.departureFlightNo)?1:0)+((f.arrivalDate||f.arrivalFlightNo)?1:0); }
+function flightChargeOf(f){ return Math.round((Number(f.nonMembersCount)||0)*(Number(f.chargeRate)||0)*(Number(f.flightsCount)||0)*100)/100; }
+function chargeFormula(f){ return `${Number(f.nonMembersCount)||0} non-member${(Number(f.nonMembersCount)||0)===1?'':'s'} × ${fmtNum(f.chargeRate)} × ${Number(f.flightsCount)||0} flight${(Number(f.flightsCount)||0)===1?'':'s'}`; }
+function backfillFlightCharges(){
+  let ch=false;
+  (DB.flights||[]).forEach(f=>{
+    if(f.chargeRate===undefined){ f.chargeRate=defaultFlightRate(); ch=true; }
+    if(f.flightsCount===undefined){ f.flightsCount=flightAutoCountOf(f); ch=true; }
+    const t=flightChargeOf(f); if(f.chargeTotal!==t){ f.chargeTotal=t; ch=true; }
+  });
+  if(ch) saveDB();
+}
+function flightChargeCard(){
+  return card(`<div class="p-5"><h3 class="font-display font-bold mb-1">Flight Charges</h3>
+    <p class="text-xs text-muted mb-4 leading-relaxed">Charge for each non-member traveler, for each flight. A flight record's total is <b>non-members × this amount × number of flights</b>. New records use the amount below; records already saved keep the amount they were created with (you can still edit it on any record).</p>
+    <label class="text-xs font-semibold text-muted block mb-1">Amount per non-member, per flight</label>
+    <input id="fc_rate" type="number" min="0" step="0.01" value="${defaultFlightRate()}" class="w-full border rounded-lg px-3 py-2.5 mb-3">
+    <label class="flex items-center gap-2 text-sm mb-4"><input id="fc_apply" type="checkbox"> Also apply it to flight records that are still PENDING</label>
+    <button class="btn btn-primary" onclick="saveFlightRate()">Save amount</button></div>`);
+}
+function saveFlightRate(){
+  const r=parseFloat(document.getElementById('fc_rate').value);
+  if(isNaN(r)||r<0){ alert('Please enter a valid amount.'); return; }
+  DB.settings.flightRate=r; let n=0;
+  if(document.getElementById('fc_apply').checked){
+    DB.flights.filter(f=>f.status==='PENDING').forEach(f=>{ f.chargeRate=r; f.chargeTotal=flightChargeOf(f); n++; });
+  }
+  saveDB(); logAction('Changed the flight charge to '+fmtNum(r)+' per non-member per flight'+(n?' and updated '+n+' pending record'+(n===1?'':'s'):''));
+  toast('Flight charge saved'+(n?' · '+n+' pending record'+(n===1?'':'s')+' updated':''));
+}
+function flightAutoCount(){ const v=id=>((document.getElementById(id)||{}).value||'').toString().trim(); return ((v('fl_depDate')||v('fl_depNo'))?1:0)+((v('fl_arrDate')||v('fl_arrNo'))?1:0); }
+function flightChargeRefresh(src){
+  const v=id=>(document.getElementById(id)||{}).value||'';
+  const fe=document.getElementById('fl_flights'); if(!fe) return;
+  fe.dataset=fe.dataset||{};
+  if(src==='flights') fe.dataset.manual='1'; else if(fe.dataset.manual!=='1') fe.value=flightAutoCount();
+  const non=Math.max(0,parseInt(v('fl_non'))||0), rate=Math.max(0,parseFloat(v('fl_rate'))||0), n=Math.max(0,parseInt(fe.value)||0);
+  const pv=document.getElementById('fl_charge_preview');
+  if(pv) pv.innerHTML=`${non} non-member${non===1?'':'s'} × ${fmtNum(rate)} × ${n} flight${n===1?'':'s'} = <b>${fmtMoney(non*rate*n)}</b>`;
+}
+function flightWireCharge(){
+  ['fl_non','fl_rate','fl_depDate','fl_depNo','fl_arrDate','fl_arrNo'].forEach(id=>{ const el=document.getElementById(id); if(el){ el.oninput=()=>flightChargeRefresh(); el.onchange=()=>flightChargeRefresh(); } });
+  const fe=document.getElementById('fl_flights'); if(fe){ fe.oninput=()=>flightChargeRefresh('flights'); }
+  flightChargeRefresh(document.getElementById('fl_flights') && document.getElementById('fl_flights').dataset && document.getElementById('fl_flights').dataset.manual==='1'? 'flights' : undefined);
+}
+function makeDemoFlights(companies){
+  if(!companies.length) return [];
+  const y=new Date().getFullYear(), t=todayStr();
+  const rows=[
+    {c:0,dep:addDays(t,3), dt:'08:45', dn:'QR 1027', arr:addDays(t,10), at:'21:10', an:'QR 1028', st:'CONFIRMED', who:'Managing Director and delegation', m:3, n:1, cn:'Mrs. Hassan (spouse)', cp:'Accompanying on the business trip'},
+    {c:1,dep:addDays(t,9), dt:'14:20', dn:'EK 849',  arr:addDays(t,16), at:'03:30', an:'EK 850',  st:'PENDING',   who:'Site engineers visiting a supplier', m:2, n:0, cn:'', cp:''},
+    {c:2,dep:addDays(t,-12),dt:'06:15', dn:'QR 305',  arr:addDays(t,-5), at:'18:00', an:'QR 306',  st:'CONFIRMED', who:'Finance manager — annual audit', m:1, n:0, cn:'', cp:''},
+    {c:3,dep:addDays(t,20), dt:'23:55', dn:'TK 773',  arr:addDays(t,27), at:'10:40', an:'TK 774',  st:'DECLINED',  who:'Executive family holiday', m:2, n:3, cn:'Children and nanny', cp:'Family holiday'},
+    {c:4,dep:addDays(t,6),  dt:'11:05', dn:'BA 126',  arr:'',            at:'',      an:'',        st:'CANCELLED', who:'Sales team conference', m:4, n:0, cn:'', cp:''}
+  ];
+  return rows.map((r,i)=>{
+    const c=companies[r.c%companies.length];
+    return { id:uid('fl'), ref:'FL-'+y+'-'+String(i+1).padStart(4,'0'), companyId:c.id, companyName:c.name, status:r.st, travelerDescription:r.who,
+      membersCount:r.m, nonMembersCount:r.n, companionName:r.cn, companionPurpose:r.cp,
+      departureDate:r.dep, departureTime:r.dt, departureFlightNo:r.dn, arrivalDate:r.arr, arrivalTime:r.at, arrivalFlightNo:r.an,
+      processingDate:addDays(t,-2), processedBy:'Front Desk Staff', remarks:'', createdAt:new Date().toISOString(), createdBy:'admin' };
+  });
+}
+
+/* ---------- list page ---------- */
+function renderFlightsList(){
+  const app=document.getElementById('app');
+  const counts={}; FLIGHT_STATUSES.forEach(s=>{ counts[s]=DB.flights.filter(f=>f.status===s).length; });
+  const sortedCompanies=DB.companies.slice().sort((a,b)=>a.name.localeCompare(b.name));
+  app.innerHTML = pageHeader('Flights', `${DB.flights.length} travel record${DB.flights.length===1?'':'s'}`,
+    (can('add')?`<button class="btn btn-primary" onclick="openFlightForm()">+ New Flight Record</button>`:'')+
+    `<button class="btn btn-outline" onclick="printFlightList()">🖨️ Print list</button><button class="btn btn-outline" onclick="exportTable('flights')">⭳ Export</button>`) +
+  `<div class="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-4">${FLIGHT_STATUSES.map(s=>`<button onclick="setFlightStatusFilter('${s}')" class="surface bg-white border border-[#E1E8F0] rounded-xl p-3 text-left hover:shadow-card"><div class="text-xs text-muted font-semibold">${s}</div><div class="font-display font-bold text-xl">${counts[s]}</div></button>`).join('')}</div>
+  <div class="grid sm:grid-cols-4 gap-3 mb-3">
+    <input id="fFlSearch" oninput="renderFlightsTable()" placeholder="Search company, traveler, flight no., reference…" class="border rounded-lg px-3 py-2.5 sm:col-span-2">
+    <select id="fFlStatus" onchange="renderFlightsTable()" class="border rounded-lg px-3 py-2.5"><option value="">All statuses</option>${FLIGHT_STATUSES.map(s=>`<option>${s}</option>`).join('')}</select>
+    <select id="fFlCompany" onchange="renderFlightsTable()" class="border rounded-lg px-3 py-2.5"><option value="">All companies</option>${sortedCompanies.map(c=>`<option value="${c.id}">${esc(c.name)}</option>`).join('')}</select>
+  </div>
+  <div class="flex flex-wrap items-center gap-2 mb-4 text-sm"><span class="text-muted">Departing between</span>
+    <input id="fFlFrom" type="date" onchange="renderFlightsTable()" class="border rounded-lg px-3 py-2"><span class="text-muted">and</span>
+    <input id="fFlTo" type="date" onchange="renderFlightsTable()" class="border rounded-lg px-3 py-2">
+    <button class="btn btn-ghost text-xs !py-1.5" onclick="clearFlightFilters()">Clear filters</button></div>
+  <div id="flightsTotals" class="text-sm mb-3"></div>
+  <div id="flightsTableWrap"></div>`;
+  renderFlightsTable();
+}
+function flightTotals(list){
+  const sum=st=>list.filter(f=>f.status===st).reduce((s,f)=>s+(Number(f.chargeTotal)||0),0);
+  const c=sum('CONFIRMED'), p=sum('PENDING');
+  return {confirmed:c, pending:p, total:c+p};
+}
+function setFlightStatusFilter(s){ const el=document.getElementById('fFlStatus'); if(el){ el.value=(el.value===s?'':s); renderFlightsTable(); } }
+function clearFlightFilters(){ ['fFlSearch','fFlStatus','fFlCompany','fFlFrom','fFlTo'].forEach(id=>{ const el=document.getElementById(id); if(el) el.value=''; }); renderFlightsTable(); }
+function filteredFlights(){
+  const v=id=>(document.getElementById(id)||{}).value||'';
+  const q=v('fFlSearch').toLowerCase(), st=v('fFlStatus'), co=v('fFlCompany'), from=v('fFlFrom'), to=v('fFlTo');
+  let list=DB.flights.filter(f=>{
+    if(st && f.status!==st) return false;
+    if(co && f.companyId!==co) return false;
+    const d=f.departureDate||f.arrivalDate||'';
+    if(from && (!d || d<from)) return false;
+    if(to && (!d || d>to)) return false;
+    if(q){
+      const hay=[f.ref,flightCompanyName(f),f.travelerDescription,f.companionName,f.companionPurpose,f.departureFlightNo,f.arrivalFlightNo,f.processedBy,f.remarks].join(' ').toLowerCase();
+      if(!hay.includes(q)) return false;
+    }
+    return true;
+  });
+  return list.sort((a,b)=>flightSortKey(b).localeCompare(flightSortKey(a)));
+}
+function flightRowHTML(f,full){
+  return `<tr class="hover:bg-[#F7FAFD] dark:hover:bg-[#0F1B2D] cursor-pointer" onclick="openFlightView('${f.id}')">
+    <td class="font-mono text-xs font-semibold whitespace-nowrap">${esc(f.ref)}</td>
+    ${full?`<td><div class="font-semibold">${esc(flightCompanyName(f))}</div></td>`:''}
+    <td class="max-w-[220px]"><div class="truncate">${esc(f.travelerDescription||'—')}</div></td>
+    <td class="whitespace-nowrap">${fmtDT(f.departureDate,f.departureTime)}<div class="text-xs text-muted font-mono">${esc(f.departureFlightNo||'')}</div></td>
+    <td class="whitespace-nowrap">${fmtDT(f.arrivalDate,f.arrivalTime)}<div class="text-xs text-muted font-mono">${esc(f.arrivalFlightNo||'')}</div></td>
+    <td class="whitespace-nowrap text-sm">${esc(paxText(f))}</td>
+    <td class="whitespace-nowrap text-sm">${(Number(f.chargeTotal)||0)? '<b>'+fmtMoney(f.chargeTotal)+'</b><div class="text-xs text-muted">'+esc(chargeFormula(f))+'</div>' : '—'}</td>
+    <td>${flightBadge(f.status)}</td>
+    ${full?`<td class="whitespace-nowrap text-sm">${fmtDate(f.processingDate)}<div class="text-xs text-muted">${esc(f.processedBy||'')}</div></td>`:''}
+  </tr>`;
+}
+function renderFlightsTable(){
+  const list=filteredFlights(); window._flightsShown=list;
+  const wrap=document.getElementById('flightsTableWrap'); if(!wrap) return;
+  const tt=document.getElementById('flightsTotals'), tot=flightTotals(list);
+  if(tt) tt.innerHTML=`Charges for the records shown: <b>${fmtMoney(tot.total)}</b> <span class="text-muted">· confirmed ${fmtMoney(tot.confirmed)} · pending ${fmtMoney(tot.pending)} (declined and cancelled records are not counted)</span>`;
+  wrap.innerHTML = list.length? `<div class="overflow-x-auto">${card(`<table class="w-full"><thead><tr><th>Ref</th><th>Company</th><th>Traveler</th><th>Departure</th><th>Arrival</th><th>Travelers</th><th>Charge</th><th>Status</th><th>Processed</th></tr></thead><tbody class="divide-y divide-[#EEF3F9]">${list.map(f=>flightRowHTML(f,true)).join('')}</tbody></table>`)}</div>`
+    : card(emptyState('No flight records match','✈️'));
+}
+
+/* ---------- add / edit ---------- */
+function inputInt(id,val){ return `<input type="number" min="0" step="1" id="${id}" value="${esc(val??'')}" class="w-full border rounded-lg px-3 py-2.5">`; }
+function inputTime(id,val){ return `<input type="time" id="${id}" value="${esc(val||'')}" class="w-full border rounded-lg px-3 py-2.5">`; }
+function flightSection(t){ return `<div class="sm:col-span-2 text-xs font-bold tracking-wide text-brand-500 uppercase mt-2">${t}</div>`; }
+function openFlightForm(id, companyId){
+  const f=id? DB.flights.find(x=>x.id===id) : null;
+  const me=currentUser()||{};
+  const cid=f? f.companyId : (companyId||'');
+  const companies=DB.companies.slice().sort((a,b)=>a.name.localeCompare(b.name));
+  const body=`<div class="grid sm:grid-cols-2 gap-4">
+    ${flightSection('Company & travelers')}
+    ${field('Company*', `<select id="fl_company" class="w-full border rounded-lg px-3 py-2.5"><option value="">— Select company —</option>${companies.map(c=>`<option value="${c.id}" ${c.id===cid?'selected':''}>${esc(c.name)}</option>`).join('')}</select>`, true)}
+    ${field('Status*', selectHtml('fl_status',FLIGHT_STATUSES, f?.status||'PENDING'), true)}
+    ${field("Traveler's description", `<textarea id="fl_traveler" rows="2" class="w-full border rounded-lg px-3 py-2.5" placeholder="e.g. Managing Director and two managers">${esc(f?.travelerDescription)}</textarea>`)}
+    ${field('No. of members', inputInt('fl_members', f? f.membersCount : 1), true)}
+    ${field('No. of non-members', inputInt('fl_non', f? f.nonMembersCount : 0), true)}
+    ${field('Companion / family — name(s)', inputText('fl_compname', f?.companionName), true)}
+    ${field('Companion / family — purpose', inputText('fl_comppurpose', f?.companionPurpose), true)}
+    ${flightSection('Departure')}
+    ${field('Departure date', inputDate('fl_depDate', f?.departureDate), true)}
+    ${field('Departure time', inputTime('fl_depTime', f?.departureTime), true)}
+    ${field('Departure flight no.', inputText('fl_depNo', f?.departureFlightNo, 'e.g. QR 1027'), true)}
+    ${flightSection('Arrival')}
+    ${field('Arrival date', inputDate('fl_arrDate', f?.arrivalDate), true)}
+    ${field('Arrival time', inputTime('fl_arrTime', f?.arrivalTime), true)}
+    ${field('Arrival flight no.', inputText('fl_arrNo', f?.arrivalFlightNo, 'e.g. QR 1028'), true)}
+    ${flightSection('Charges')}
+    ${field('Amount per non-member, per flight', `<input type="number" min="0" step="0.01" id="fl_rate" value="${f&&f.chargeRate!==undefined? f.chargeRate : defaultFlightRate()}" class="w-full border rounded-lg px-3 py-2.5">`, true)}
+    ${field('No. of flights charged', `<input type="number" min="0" step="1" id="fl_flights" value="${f? (f.flightsCount!==undefined? f.flightsCount : flightAutoCountOf(f)) : 0}" ${f && f.flightsCount!==undefined && f.flightsCount!==flightAutoCountOf(f)? 'data-manual="1"':''} class="w-full border rounded-lg px-3 py-2.5">`, true)}
+    <div id="fl_charge_preview" class="sm:col-span-2 rounded-lg bg-[#EAF2FC] dark:bg-[#0F2440] p-3 text-sm"></div>
+    <p class="sm:col-span-2 text-xs text-muted -mt-2">Charge = number of non-members × amount × number of flights. The number of flights is counted automatically from the departure and arrival details (one flight each); change it only if needed.</p>
+    ${flightSection('Processing')}
+    ${field('Processing date', inputDate('fl_procDate', f? f.processingDate : todayStr()), true)}
+    ${field('Processed by', inputText('fl_procBy', f? f.processedBy : (me.name||me.username||'')), true)}
+    ${field('Remarks', `<textarea id="fl_remarks" rows="2" class="w-full border rounded-lg px-3 py-2.5">${esc(f?.remarks)}</textarea>`)}
+  </div>`;
+  openModal(f? 'Edit Flight Record — '+f.ref : 'New Flight Record', body,
+    `<button class="btn btn-ghost" onclick="closeModal()">Cancel</button><button class="btn btn-primary" onclick="saveFlight('${id||''}')">Save</button>`, true);
+  flightWireCharge();
+}
+function saveFlight(id){
+  const g=x=>document.getElementById(x).value;
+  const companyId=g('fl_company');
+  if(!companyId){ alert('Please select the company.'); return; }
+  const status=g('fl_status');
+  const depDate=g('fl_depDate'), arrDate=g('fl_arrDate');
+  if(!depDate && !arrDate){ alert('Please enter a departure date or an arrival date.'); return; }
+  if(depDate && arrDate && arrDate<depDate && !confirm('The arrival date is earlier than the departure date. Save anyway?')) return;
+  const members=Math.max(0,parseInt(g('fl_members'))||0), non=Math.max(0,parseInt(g('fl_non'))||0);
+  if(members+non<1 && !confirm('No travelers are counted (members and non-members are both 0). Save anyway?')) return;
+  const depNo=g('fl_depNo').trim().toUpperCase(), arrNo=g('fl_arrNo').trim().toUpperCase();
+  if(depNo && DB.flights.some(x=>x.id!==id && x.companyId===companyId && x.departureFlightNo===depNo && x.departureDate===depDate) &&
+     !confirm('This company already has a record for flight '+depNo+' on that date. Save anyway?')) return;
+  const co=DB.companies.find(c=>c.id===companyId);
+  const rate=Math.max(0,parseFloat(g('fl_rate'))||0);
+  let nFlights=parseInt(g('fl_flights')); if(isNaN(nFlights)) nFlights=flightAutoCount(); nFlights=Math.max(0,nFlights);
+  const data={ chargeRate:rate, flightsCount:nFlights, chargeTotal:Math.round(non*rate*nFlights*100)/100, companyId, companyName:co?co.name:'', status, travelerDescription:g('fl_traveler').trim(), membersCount:members, nonMembersCount:non,
+    companionName:g('fl_compname').trim(), companionPurpose:g('fl_comppurpose').trim(),
+    departureDate:depDate, departureTime:g('fl_depTime'), departureFlightNo:depNo, arrivalDate:arrDate, arrivalTime:g('fl_arrTime'), arrivalFlightNo:arrNo,
+    processingDate:g('fl_procDate'), processedBy:g('fl_procBy').trim(), remarks:g('fl_remarks').trim(), updatedAt:new Date().toISOString() };
+  if(id){
+    const ex=DB.flights.find(x=>x.id===id); Object.assign(ex,data);
+    logAction(`Updated flight record ${ex.ref} for "${data.companyName}" (${status})`);
+  } else {
+    const nf=Object.assign({ id:uid('fl'), ref:nextFlightRef(), createdAt:new Date().toISOString(), createdBy:(currentUser()||{}).username||'' }, data);
+    DB.flights.push(nf);
+    logAction(`Added flight record ${nf.ref} for "${data.companyName}" (${status})`);
+  }
+  saveDB(); closeModal(); route();
+  if(location.hash.startsWith('#companyDetail')){ const b=[...document.querySelectorAll('#companyTabs button')].find(x=>x.textContent.trim()==='Flights'); if(b) b.click(); }
+  toast('Flight record saved');
+}
+function deleteFlight(id){
+  if(!can('delete')){ alert('Only Administrators and Supervisors can delete records.'); return; }
+  const f=DB.flights.find(x=>x.id===id); if(!f) return;
+  if(!confirm(`Delete flight record ${f.ref} for "${flightCompanyName(f)}"? This cannot be undone.`)) return;
+  DB.flights=DB.flights.filter(x=>x.id!==id); saveDB();
+  logAction(`Deleted flight record ${f.ref} for "${flightCompanyName(f)}"`); closeModal(); route();
+}
+function setFlightStatus(id,status){
+  if(!can('edit')) return;
+  const f=DB.flights.find(x=>x.id===id); if(!f) return;
+  f.status=status; f.updatedAt=new Date().toISOString(); saveDB();
+  logAction(`Set flight record ${f.ref} for "${flightCompanyName(f)}" to ${status}`);
+  openFlightView(id); route();
+}
+
+/* ---------- view / print ---------- */
+function openFlightView(id){
+  const f=DB.flights.find(x=>x.id===id); if(!f) return;
+  const row=(l,v)=>`<div class="py-2 border-b border-[#EEF3F9] dark:border-[#1E3050]"><div class="text-xs text-muted">${l}</div><div class="text-sm font-medium whitespace-pre-line">${(v===undefined||v===null||v==='')?'—':v}</div></div>`;
+  const body=`<div class="flex items-center justify-between mb-3"><div><div class="font-mono text-xs text-muted">${esc(f.ref)}</div><div class="font-display font-bold text-lg">${esc(flightCompanyName(f))}</div></div>${flightBadge(f.status)}</div>
+    <div class="grid sm:grid-cols-2 gap-x-6">
+      ${row("Traveler's description", esc(f.travelerDescription))}
+      ${row('Travelers', esc(paxText(f)))}
+      ${row('Companion / family', esc(f.companionName))}
+      ${row('Purpose of companion / family travel', esc(f.companionPurpose))}
+      ${row('Departure', fmtDT(f.departureDate,f.departureTime))}
+      ${row('Departure flight no.', esc(f.departureFlightNo))}
+      ${row('Arrival', fmtDT(f.arrivalDate,f.arrivalTime))}
+      ${row('Arrival flight no.', esc(f.arrivalFlightNo))}
+      ${row('Charge per non-member, per flight', fmtMoney(f.chargeRate))}
+      ${row('No. of flights charged', esc(String(f.flightsCount||0)))}
+      ${row('Total charge', `<span class="text-brand-500 font-bold">${fmtMoney(f.chargeTotal)}</span> <span class="text-xs text-muted font-normal">(${esc(chargeFormula(f))})</span>`)}
+      ${row('Processing date', f.processingDate? fmtDate(f.processingDate):'')}
+      ${row('Processed by', esc(f.processedBy))}
+    </div>${f.remarks? row('Remarks', esc(f.remarks)):''}
+    ${can('edit')?`<div class="mt-4"><div class="text-xs text-muted mb-1">Quick status change</div><div class="flex flex-wrap gap-2">${FLIGHT_STATUSES.map(s=>`<button class="btn ${s===f.status?'btn-primary':'btn-outline'} !py-1.5 !px-3 text-xs" onclick="setFlightStatus('${f.id}','${s}')">${s}</button>`).join('')}</div></div>`:''}`;
+  openModal('Flight Record', body,
+    `<button class="btn btn-ghost" onclick="closeModal()">Close</button>
+     <button class="btn btn-outline" onclick="printFlight('${f.id}')">🖨️ Print</button>
+     ${can('delete')?`<button class="btn btn-danger" onclick="deleteFlight('${f.id}')">Delete</button>`:''}
+     ${can('edit')?`<button class="btn btn-primary" onclick="openFlightForm('${f.id}')">Edit</button>`:''}`, true);
+}
+function printFlight(id){
+  const f=DB.flights.find(x=>x.id===id); if(!f) return;
+  const r=(l,v)=>`<tr><td style="padding:7px 10px;border-bottom:1px solid #E1E8F0;width:34%;color:#5B7089;">${l}</td><td style="padding:7px 10px;border-bottom:1px solid #E1E8F0;font-weight:600;white-space:pre-line;">${v||'—'}</td></tr>`;
+  const body=`<div style="margin-bottom:12px;font-size:13px;">Status: <b>${esc(f.status)}</b></div>
+    <table style="width:100%;border-collapse:collapse;font-size:13px;">
+      ${r('Company',esc(flightCompanyName(f)))}${r("Traveler's description",esc(f.travelerDescription))}${r('No. of members',esc(String(f.membersCount||0)))}${r('No. of non-members',esc(String(f.nonMembersCount||0)))}
+      ${r('Companion / family',esc(f.companionName))}${r('Purpose of companion / family travel',esc(f.companionPurpose))}
+      ${r('Departure date & time',fmtDT(f.departureDate,f.departureTime))}${r('Departure flight no.',esc(f.departureFlightNo))}
+      ${r('Arrival date & time',fmtDT(f.arrivalDate,f.arrivalTime))}${r('Arrival flight no.',esc(f.arrivalFlightNo))}
+      ${r('Charge per non-member, per flight',fmtMoney(f.chargeRate))}${r('No. of flights charged',esc(String(f.flightsCount||0)))}${r('Total charge','<b>'+fmtMoney(f.chargeTotal)+'</b> &nbsp;('+esc(chargeFormula(f))+')')}
+      ${r('Processing date',f.processingDate?fmtDate(f.processingDate):'')}${r('Processed by',esc(f.processedBy))}${r('Remarks',esc(f.remarks))}
+    </table>`;
+  printHTML(reportShell('Flight Record — '+f.ref, flightCompanyName(f), body));
+}
+function flightListTable(list){
+  const rows=list.map(f=>[esc(f.ref), esc(flightCompanyName(f)), esc(f.travelerDescription||''), fmtDT(f.departureDate,f.departureTime), esc(f.departureFlightNo||''), fmtDT(f.arrivalDate,f.arrivalTime), esc(f.arrivalFlightNo||''), String(f.membersCount||0), String(f.nonMembersCount||0), esc(f.companionName||''), (Number(f.chargeTotal)||0)? fmtMoney(f.chargeTotal):'—', esc(f.status), fmtDate(f.processingDate)+' '+esc(f.processedBy||'')]);
+  const tot=flightTotals(list);
+  return reportTable(['Ref','Company','Traveler','Departure','Flight','Arrival','Flight','Mem.','Non-mem.','Companion / family','Charge','Status','Processed'], rows)+`<div style="text-align:right;margin-top:10px;font-size:13px;font-weight:700;">Total charges (confirmed + pending): ${fmtMoney(tot.total)} <span style="font-weight:400;color:#5B7089;">— confirmed ${fmtMoney(tot.confirmed)}, pending ${fmtMoney(tot.pending)}</span></div>`;
+}
+function printFlightList(){
+  const list=(window._flightsShown && document.getElementById('flightsTableWrap'))? window._flightsShown : DB.flights.slice().sort((a,b)=>flightSortKey(b).localeCompare(flightSortKey(a)));
+  printHTML(reportShell('Flight Report', list.length+' record'+(list.length===1?'':'s'), flightListTable(list)), '@page{size:A4 landscape;margin:8mm}');
+}
+function printFlightReport(){
+  const list=DB.flights.slice().sort((a,b)=>flightSortKey(b).localeCompare(flightSortKey(a)));
+  printHTML(reportShell('Flight Report', 'All travel records', flightListTable(list)), '@page{size:A4 landscape;margin:8mm}');
+}
+
+/* ---------- company page tab and dashboard cards ---------- */
+function companyFlightsTab(cid){
+  const list=DB.flights.filter(f=>f.companyId===cid).sort((a,b)=>flightSortKey(b).localeCompare(flightSortKey(a)));
+  return `<div class="flex justify-end mb-3 no-print">${can('add')?`<button class="btn btn-primary" onclick="openFlightForm(null,'${cid}')">+ New Flight Record</button>`:''}</div>` +
+    (list.length? card(`<table class="w-full"><thead><tr><th>Ref</th><th>Traveler</th><th>Departure</th><th>Arrival</th><th>Travelers</th><th>Charge</th><th>Status</th></tr></thead><tbody class="divide-y divide-[#EEF3F9]">${list.map(f=>flightRowHTML(f,false)).join('')}</tbody></table>`) : card(emptyState('No flight records for this company yet','✈️')));
+}
+function flightMini(f){
+  return `<div class="flex items-center justify-between py-2 border-b border-[#EEF3F9] dark:border-[#1E3050] last:border-0 cursor-pointer" onclick="openFlightView('${f.id}')"><div class="min-w-0 pr-2"><div class="text-sm font-semibold truncate">${esc(flightCompanyName(f))}</div><div class="text-xs text-muted">${fmtDT(f.departureDate,f.departureTime)}${f.departureFlightNo?' · '+esc(f.departureFlightNo):''} · ${esc(paxText(f))}</div></div>${flightBadge(f.status)}</div>`;
+}
+function dashboardFlightCards(){
+  const t=todayStr();
+  const upcoming=DB.flights.filter(f=>['CONFIRMED','PENDING'].includes(f.status) && f.departureDate && f.departureDate>=t).sort((a,b)=>flightSortKey(a).localeCompare(flightSortKey(b))).slice(0,6);
+  const pending=DB.flights.filter(f=>f.status==='PENDING').sort((a,b)=>flightSortKey(a).localeCompare(flightSortKey(b))).slice(0,6);
+  return `<div class="grid lg:grid-cols-2 gap-5 mt-5">
+    ${card(`<div class="p-5"><div class="flex items-center justify-between mb-3"><h3 class="font-display font-bold">✈️ Upcoming Flights</h3><a href="#flights" class="text-xs font-semibold text-brand-500">View all</a></div>${upcoming.map(flightMini).join('')||emptyState('No upcoming flights','✈️')}</div>`)}
+    ${card(`<div class="p-5"><div class="flex items-center justify-between mb-3"><h3 class="font-display font-bold">Pending Flight Requests</h3><a href="#flights" class="text-xs font-semibold text-brand-500">View all</a></div>${pending.map(flightMini).join('')||emptyState('Nothing pending','✅')}</div>`)}
+  </div>`;
+}
+
 /* ============================= CLOUD (FIREBASE) LAYER ============================= */
 let fs=null, auth=null;
 window.FB_READY=false; window.__ME=null; window.__BUSY=false;
 const UNSUBS=[];
-const SYNC={ snap:{companies:{},employees:{},family:{},payments:{},cardTemplates:{},auditLog:{},ids:{}}, meta:{settings:'',counter:''}, timer:null };
-const SYNC_COLLS=['companies','employees','family','payments'];
+const SYNC={ snap:{companies:{},employees:{},family:{},payments:{},flights:{},cardTemplates:{},auditLog:{},ids:{}}, meta:{settings:'',counter:''}, timer:null };
+const SYNC_COLLS=['companies','employees','family','payments','flights'];
 
 function stable(v){
   if(Array.isArray(v)) return '['+v.map(x=>{ const s=stable(x); return s===undefined?'null':s; }).join(',')+']';
@@ -2114,7 +2443,7 @@ async function startData(){
   UNSUBS.splice(0).forEach(u=>{ try{u();}catch(e){} });
   Object.keys(SYNC.snap).forEach(k=>{ SYNC.snap[k]={}; }); SYNC.meta={settings:'',counter:''};
   const keepName=DB.settings&&DB.settings.orgName, keepLogo=DB.settings&&DB.settings.logo;
-  DB={ companies:[], employees:[], family:[], payments:[], users:[], auditLog:[], settings:{ cardTemplates:[] } };
+  DB={ companies:[], employees:[], family:[], payments:[], flights:[], users:[], auditLog:[], settings:{ cardTemplates:[] } };
   if(keepName) DB.settings.orgName=keepName; if(keepLogo) DB.settings.logo=keepLogo;
   const byOrder=(a,b)=>((a.order===undefined?999:a.order)-(b.order===undefined?999:b.order));
   await Promise.all([
@@ -2122,6 +2451,7 @@ async function startData(){
     listenColl('employees',()=>DB.employees),
     listenColl('family',()=>DB.family),
     listenColl('payments',()=>DB.payments),
+    listenColl('flights',()=>DB.flights),
     listenColl('cardTemplates',()=>DB.settings.cardTemplates,byOrder),
     listenDocs('meta/settings',data=>{
       if(!data) return false; const js=stable(data); if(js===SYNC.meta.settings) return false;
