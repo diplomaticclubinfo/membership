@@ -348,6 +348,7 @@ function renderNav(){
 function toggleMobileNav(){ document.getElementById('mobileNavWrap').classList.toggle('hidden'); }
 window.addEventListener('hashchange', route);
 function route(){
+  if(typeof autoCompleteFlights==='function') autoCompleteFlights();
   document.getElementById('mobileNavWrap')?.classList.add('hidden');
   renderNav();
   const [hash, qs]=location.hash.split('?');
@@ -1252,7 +1253,8 @@ function ensureSettings(){
     if(!t.front.fields.photo){ t.front.fields.photo=defaultFront().fields.photo; ch=true; }
     if(!t.back.fields.photo){ t.back.fields.photo=defaultBack().fields.photo; ch=true; }
   });
-  if(!Array.isArray(s.flightStatuses)||!s.flightStatuses.length){ s.flightStatuses=defaultFlightStatuses(); ch=true; }
+  if(!Array.isArray(s.flightStatuses)||!s.flightStatuses.length){ s.flightStatuses=defaultFlightStatuses(); s.flightStatusMigrated=true; ch=true; }
+  if(typeof migrateFlightStatuses==='function' && migrateFlightStatuses()) ch=true;
   if(typeof backfillFlightCharges==='function') backfillFlightCharges();
   if(ch) saveDB();
 }
@@ -1976,13 +1978,43 @@ function doReset(kind){
 }
 
 /* ============================= FLIGHTS (TRAVEL TRACKING) ============================= */
-const FLIGHT_STATUSES=['CONFIRMED','PENDING','DECLINED','CANCELLED'];   // the starting list; the real list is editable (Flights → Statuses)
+const FLIGHT_STATUSES=['CONFIRMED','PENDING','COMPLETED','DECLINED','CANCELLED'];   // the starting list; the real list is editable (Flights → Statuses)
 const FLIGHT_COLORS={green:'badge-active',blue:'badge-new',amber:'badge-soon',red:'badge-expired',grey:'badge-cancelled',purple:'badge-renewed'};
 const FLIGHT_COLOR_LABELS={green:'Green',blue:'Blue',amber:'Amber',red:'Red',grey:'Grey',purple:'Purple'};
 function defaultFlightStatuses(){
-  return [ {name:'CONFIRMED',color:'green',counts:true,pending:false}, {name:'PENDING',color:'amber',counts:true,pending:true},
+  return [ {name:'CONFIRMED',color:'green',counts:true,pending:false,autoComplete:true}, {name:'PENDING',color:'amber',counts:true,pending:true},
+           {name:'COMPLETED',color:'blue',counts:true,pending:false,completed:true},
            {name:'DECLINED',color:'red',counts:false,pending:false}, {name:'CANCELLED',color:'grey',counts:false,pending:false} ];
 }
+/* older saved lists get the COMPLETED status (and the automatic switch on CONFIRMED) added once */
+function migrateFlightStatuses(){
+  const st=DB.settings; if(!st || st.flightStatusMigrated) return false;
+  const a=st.flightStatuses; if(!Array.isArray(a)||!a.length) return false;
+  if(!a.some(x=>x.completed)){
+    const c=a.find(x=>x.name==='COMPLETED');
+    if(c) c.completed=true; else { const i=a.findIndex(x=>!x.counts); a.splice(i<0?a.length:i,0,{name:'COMPLETED',color:'blue',counts:true,pending:false,completed:true}); }
+  }
+  if(!a.some(x=>x.autoComplete)){ const cf=a.find(x=>x.name==='CONFIRMED'); if(cf) cf.autoComplete=true; }
+  st.flightStatusMigrated=true; return true;
+}
+/* ---------- automatic completion of flights whose dates have passed ---------- */
+function flightEndDate(f){ return [f.departureDate,f.arrivalDate].filter(Boolean).sort().pop()||''; }
+function flightIsPast(f){ const e=flightEndDate(f); return !!e && e<todayStr(); }
+function flightAutoStatus(name){ const d=flightStatusDef(name); return !!(d&&d.autoComplete&&!d.completed); }
+function flightCompletedName(){ const d=flightStatusDefs().find(x=>x.completed); return d? d.name : null; }
+function autoCompleteFlights(){
+  const target=flightCompletedName(); if(!target || !Array.isArray(DB.flights)) return false;
+  const moved=[];
+  DB.flights.forEach(f=>{
+    if(f.keepStatus || !flightAutoStatus(f.status) || f.status===target) return;
+    if(flightIsPast(f)){ f.status=target; f.updatedAt=new Date().toISOString(); moved.push(f); }
+  });
+  if(!moved.length) return false;
+  saveDB();
+  if(can('edit')) logAction(`Automatically marked ${moved.length} flight record${moved.length===1?'':'s'} as ${target} (flight dates passed): ${moved.slice(0,5).map(f=>f.ref).join(', ')}${moved.length>5?'…':''}`);
+  return true;
+}
+(function(){ if(typeof setInterval==='function'){ const t=setInterval(()=>{ try{ if(currentUser() && autoCompleteFlights()) route(); }catch(e){} }, 600000); if(t && t.unref) t.unref(); } })();
 function flightStatusDefs(){ const a=DB.settings&&DB.settings.flightStatuses; return (Array.isArray(a)&&a.length)? a : defaultFlightStatuses(); }
 function flightStatusNames(extra){ const n=flightStatusDefs().map(s=>s.name); if(extra && !n.includes(extra)) n.push(extra); return n; }
 function flightStatusDef(name){ return flightStatusDefs().find(s=>s.name===name); }
@@ -2201,7 +2233,8 @@ function saveFlight(id){
     departureDate:depDate, departureTime:g('fl_depTime'), departureFlightNo:depNo, arrivalDate:arrDate, arrivalTime:g('fl_arrTime'), arrivalFlightNo:arrNo,
     processingDate:g('fl_procDate'), processedBy:g('fl_procBy').trim(), remarks:g('fl_remarks').trim(), updatedAt:new Date().toISOString() };
   if(id){
-    const ex=DB.flights.find(x=>x.id===id); Object.assign(ex,data);
+    const ex=DB.flights.find(x=>x.id===id); const oldStatus=ex.status; Object.assign(ex,data);
+    ex.keepStatus=(ex.status!==oldStatus)? (flightAutoStatus(ex.status)&&flightIsPast(ex)) : !!ex.keepStatus;
     logAction(`Updated flight record ${ex.ref} for "${data.companyName}" (${status})`);
   } else {
     const nf=Object.assign({ id:uid('fl'), ref:nextFlightRef(), createdAt:new Date().toISOString(), createdBy:(currentUser()||{}).username||'' }, data);
@@ -2222,7 +2255,7 @@ function deleteFlight(id){
 function setFlightStatus(id,status){
   if(!can('edit')) return;
   const f=DB.flights.find(x=>x.id===id); if(!f) return;
-  f.status=status; f.updatedAt=new Date().toISOString(); saveDB();
+  f.status=status; f.updatedAt=new Date().toISOString(); f.keepStatus=flightAutoStatus(status)&&flightIsPast(f); saveDB();
   logAction(`Set flight record ${f.ref} for "${flightCompanyName(f)}" to ${status}`);
   openFlightView(id); route();
 }
@@ -2305,7 +2338,7 @@ function dashboardFlightCards(){
 /* ---------- add / edit / delete the list of statuses ---------- */
 function openFlightStatusManager(){
   if(!can('configure')){ alert('Only Administrators and Supervisors can change the status list.'); return; }
-  window._fsDraft=flightStatusDefs().map(d=>({key:uid('fs'),orig:d.name,name:d.name,color:d.color||'grey',counts:!!d.counts,pending:!!d.pending,removed:false,deleting:false,moveTo:null}));
+  window._fsDraft=flightStatusDefs().map(d=>({key:uid('fs'),orig:d.name,name:d.name,color:d.color||'grey',counts:!!d.counts,pending:!!d.pending,auto:!!d.autoComplete,completed:!!d.completed,removed:false,deleting:false,moveTo:null}));
   drawFlightStatusManager();
 }
 function fsUsed(name){ return DB.flights.filter(f=>f.status===name).length; }
@@ -2328,16 +2361,18 @@ function drawFlightStatusManager(){
       <div class="flex flex-wrap gap-x-5 gap-y-1 mt-2 text-xs">
         <label class="flex items-center gap-1.5"><input type="checkbox" ${r.counts?'checked':''} onchange="fsSet('${r.key}','counts',this.checked,true)"> Counts toward charges, upcoming flights and alerts</label>
         <label class="flex items-center gap-1.5"><input type="checkbox" ${r.pending?'checked':''} onchange="fsSet('${r.key}','pending',this.checked,true)"> Awaiting a decision (shown as pending request)</label>
+        <label class="flex items-center gap-1.5"><input type="checkbox" ${r.auto?'checked':''} onchange="fsSet('${r.key}','auto',this.checked,true)"> Switch to the completed status once the flight dates have passed</label>
+        <label class="flex items-center gap-1.5"><input type="checkbox" ${r.completed?'checked':''} onchange="fsSet('${r.key}','completed',this.checked)"> This is the “completed” status</label>
         <span class="text-muted">${used? 'used by '+used+' record'+(used===1?'':'s') : (r.orig?'not used yet':'new')}</span></div></div>`;
   };
-  openModal('Flight statuses', `<p class="text-xs text-muted mb-3 leading-relaxed">Add your own statuses, rename them, change their colour or delete the ones you do not need. Renaming a status updates every flight record that uses it.</p>
+  openModal('Flight statuses', `<p class="text-xs text-muted mb-3 leading-relaxed">Add your own statuses, rename them, change their colour or delete the ones you do not need. Renaming a status updates every flight record that uses it. A status with “switch to the completed status” ticked (CONFIRMED by default) moves to the completed status (COMPLETED) automatically the day after the record's last flight date — the arrival date, or the departure date if there is no arrival.</p>
     <div class="space-y-2">${live.map(rowHTML).join('')}</div>
     <button class="btn btn-outline mt-3 text-sm" onclick="fsAdd()">＋ Add status</button>`,
     `<button class="btn btn-ghost" onclick="closeModal()">Cancel</button><button class="btn btn-primary" onclick="saveFlightStatuses()">Save statuses</button>`, true);
 }
 function fsRow(key){ return window._fsDraft.find(r=>r.key===key); }
-function fsSet(key,prop,val,noRedraw){ const r=fsRow(key); if(!r) return; r[prop]=val; if(!noRedraw) drawFlightStatusManager(); }
-function fsAdd(){ window._fsDraft.push({key:uid('fs'),orig:null,name:'',color:'blue',counts:true,pending:false,removed:false,deleting:false,moveTo:null}); drawFlightStatusManager(); }
+function fsSet(key,prop,val,noRedraw){ const r=fsRow(key); if(!r) return; r[prop]=val; if(prop==='completed' && val){ window._fsDraft.forEach(x=>{ if(x.key!==key) x.completed=false; }); } if(!noRedraw) drawFlightStatusManager(); }
+function fsAdd(){ window._fsDraft.push({key:uid('fs'),orig:null,name:'',color:'blue',counts:true,pending:false,auto:false,completed:false,removed:false,deleting:false,moveTo:null}); drawFlightStatusManager(); }
 function fsDelete(key){
   const r=fsRow(key), live=window._fsDraft.filter(x=>!x.removed);
   if(live.length<=1){ alert('You need at least one status.'); return; }
@@ -2352,12 +2387,15 @@ function saveFlightStatuses(){
   const names=[...final.values()];
   if(names.some(n=>!n)){ alert('Every status needs a name.'); return; }
   if(new Set(names).size!==names.length){ alert('Two statuses have the same name. Please make each name different.'); return; }
+  if(live.some(r=>r.auto && r.completed)){ alert('One status cannot be both the completed status and an automatic-completion status.'); return; }
+  if(live.some(r=>r.auto) && !live.some(r=>r.completed)){ alert('Please choose which status is the “completed” status, or untick the automatic switch.'); return; }
   const map={};
   live.forEach(r=>{ if(r.orig) map[r.orig]=final.get(r.key); });
   rows.filter(r=>r.removed && r.orig).forEach(r=>{ const t=live.find(x=>x.key===r.moveTo)||live[0]; map[r.orig]=final.get(t.key); });
   let moved=0;
   DB.flights.forEach(f=>{ const to=map[f.status]; if(to!==undefined && to!==f.status){ f.status=to; f.updatedAt=new Date().toISOString(); moved++; } });
-  DB.settings.flightStatuses=live.map(r=>({name:final.get(r.key),color:r.color,counts:!!r.counts,pending:!!r.pending}));
+  DB.settings.flightStatuses=live.map(r=>({name:final.get(r.key),color:r.color,counts:!!r.counts,pending:!!r.pending,autoComplete:!!r.auto,completed:!!r.completed}));
+  DB.settings.flightStatusMigrated=true; autoCompleteFlights();
   saveDB(); logAction('Changed the flight status list ('+names.join(', ')+')'+(moved?' — updated '+moved+' flight record'+(moved===1?'':'s'):''));
   closeModal(); route(); toast('Statuses saved'+(moved?' · '+moved+' record'+(moved===1?'':'s')+' updated':''));
 }
