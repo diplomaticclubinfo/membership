@@ -523,7 +523,7 @@ function renderAlertsPanel(){
   const expiredToday=DB.companies.filter(c=>daysBetween(todayStr(),c.membershipExpiry)===-1);
   const renewedToday=DB.companies.filter(c=>c.lastRenewedDate===todayStr());
   const newToday=DB.companies.filter(c=>c.dateJoined===todayStr());
-  const flightsSoon=(DB.flights||[]).filter(f=>['CONFIRMED','PENDING'].includes(f.status) && f.departureDate && [0,1].includes(daysBetween(todayStr(),f.departureDate)));
+  const flightsSoon=(DB.flights||[]).filter(f=>flightCounts(f.status) && f.departureDate && [0,1].includes(daysBetween(todayStr(),f.departureDate)));
   const total=groups.reduce((s,g)=>s+g.list.length,0)+expiredToday.length+renewedToday.length+newToday.length+flightsSoon.length;
   document.getElementById('alertDot').classList.toggle('hidden', total===0);
   let html=`<div class="max-h-96 overflow-y-auto text-sm"><div class="font-display font-bold px-1 pb-2">Notifications</div>`;
@@ -1252,6 +1252,7 @@ function ensureSettings(){
     if(!t.front.fields.photo){ t.front.fields.photo=defaultFront().fields.photo; ch=true; }
     if(!t.back.fields.photo){ t.back.fields.photo=defaultBack().fields.photo; ch=true; }
   });
+  if(!Array.isArray(s.flightStatuses)||!s.flightStatuses.length){ s.flightStatuses=defaultFlightStatuses(); ch=true; }
   if(typeof backfillFlightCharges==='function') backfillFlightCharges();
   if(ch) saveDB();
 }
@@ -1975,10 +1976,22 @@ function doReset(kind){
 }
 
 /* ============================= FLIGHTS (TRAVEL TRACKING) ============================= */
-const FLIGHT_STATUSES=['CONFIRMED','PENDING','DECLINED','CANCELLED'];
+const FLIGHT_STATUSES=['CONFIRMED','PENDING','DECLINED','CANCELLED'];   // the starting list; the real list is editable (Flights → Statuses)
+const FLIGHT_COLORS={green:'badge-active',blue:'badge-new',amber:'badge-soon',red:'badge-expired',grey:'badge-cancelled',purple:'badge-renewed'};
+const FLIGHT_COLOR_LABELS={green:'Green',blue:'Blue',amber:'Amber',red:'Red',grey:'Grey',purple:'Purple'};
+function defaultFlightStatuses(){
+  return [ {name:'CONFIRMED',color:'green',counts:true,pending:false}, {name:'PENDING',color:'amber',counts:true,pending:true},
+           {name:'DECLINED',color:'red',counts:false,pending:false}, {name:'CANCELLED',color:'grey',counts:false,pending:false} ];
+}
+function flightStatusDefs(){ const a=DB.settings&&DB.settings.flightStatuses; return (Array.isArray(a)&&a.length)? a : defaultFlightStatuses(); }
+function flightStatusNames(extra){ const n=flightStatusDefs().map(s=>s.name); if(extra && !n.includes(extra)) n.push(extra); return n; }
+function flightStatusDef(name){ return flightStatusDefs().find(s=>s.name===name); }
+function flightCounts(name){ const d=flightStatusDef(name); return !!(d&&d.counts); }
+function flightIsPending(name){ const d=flightStatusDef(name); return !!(d&&d.pending); }
+function defaultFlightStatusName(){ const d=flightStatusDefs(); return (d.find(s=>s.pending)||d[0]).name; }
 function flightBadge(st){
-  const m={CONFIRMED:'badge-active',PENDING:'badge-soon',DECLINED:'badge-expired',CANCELLED:'badge-cancelled'};
-  return `<span class="status-pill ${m[st]||'badge-cancelled'}">${esc(st||'—')}</span>`;
+  const d=flightStatusDef(st);
+  return `<span class="status-pill ${FLIGHT_COLORS[(d&&d.color)||'grey']||'badge-cancelled'}">${esc(st||'—')}</span>`;
 }
 function flightCompanyName(f){ const c=DB.companies.find(x=>x.id===f.companyId); return c? c.name : (f.companyName||'—'); }
 function fmtDT(d,t){ return d? fmtDate(d)+(t? ' · '+esc(t):'') : '—'; }
@@ -2012,7 +2025,7 @@ function flightChargeCard(){
     <p class="text-xs text-muted mb-4 leading-relaxed">Charge for each non-member traveler, for each flight. A flight record's total is <b>non-members × this amount × number of flights</b>. New records use the amount below; records already saved keep the amount they were created with (you can still edit it on any record).</p>
     <label class="text-xs font-semibold text-muted block mb-1">Amount per non-member, per flight</label>
     <input id="fc_rate" type="number" min="0" step="0.01" value="${defaultFlightRate()}" class="w-full border rounded-lg px-3 py-2.5 mb-3">
-    <label class="flex items-center gap-2 text-sm mb-4"><input id="fc_apply" type="checkbox"> Also apply it to flight records that are still PENDING</label>
+    <label class="flex items-center gap-2 text-sm mb-4"><input id="fc_apply" type="checkbox"> Also apply it to flight records that are still awaiting a decision (pending)</label>
     <button class="btn btn-primary" onclick="saveFlightRate()">Save amount</button></div>`);
 }
 function saveFlightRate(){
@@ -2020,7 +2033,7 @@ function saveFlightRate(){
   if(isNaN(r)||r<0){ alert('Please enter a valid amount.'); return; }
   DB.settings.flightRate=r; let n=0;
   if(document.getElementById('fc_apply').checked){
-    DB.flights.filter(f=>f.status==='PENDING').forEach(f=>{ f.chargeRate=r; f.chargeTotal=flightChargeOf(f); n++; });
+    DB.flights.filter(f=>flightIsPending(f.status)).forEach(f=>{ f.chargeRate=r; f.chargeTotal=flightChargeOf(f); n++; });
   }
   saveDB(); logAction('Changed the flight charge to '+fmtNum(r)+' per non-member per flight'+(n?' and updated '+n+' pending record'+(n===1?'':'s'):''));
   toast('Flight charge saved'+(n?' · '+n+' pending record'+(n===1?'':'s')+' updated':''));
@@ -2062,15 +2075,15 @@ function makeDemoFlights(companies){
 /* ---------- list page ---------- */
 function renderFlightsList(){
   const app=document.getElementById('app');
-  const counts={}; FLIGHT_STATUSES.forEach(s=>{ counts[s]=DB.flights.filter(f=>f.status===s).length; });
+  const statusNames=flightStatusNames(), counts={}; statusNames.forEach(s=>{ counts[s]=DB.flights.filter(f=>f.status===s).length; });
   const sortedCompanies=DB.companies.slice().sort((a,b)=>a.name.localeCompare(b.name));
   app.innerHTML = pageHeader('Flights', `${DB.flights.length} travel record${DB.flights.length===1?'':'s'}`,
     (can('add')?`<button class="btn btn-primary" onclick="openFlightForm()">+ New Flight Record</button>`:'')+
-    `<button class="btn btn-outline" onclick="printFlightList()">🖨️ Print list</button><button class="btn btn-outline" onclick="exportTable('flights')">⭳ Export</button>`) +
-  `<div class="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-4">${FLIGHT_STATUSES.map(s=>`<button onclick="setFlightStatusFilter('${s}')" class="surface bg-white border border-[#E1E8F0] rounded-xl p-3 text-left hover:shadow-card"><div class="text-xs text-muted font-semibold">${s}</div><div class="font-display font-bold text-xl">${counts[s]}</div></button>`).join('')}</div>
+    (can('configure')?`<button class="btn btn-outline" onclick="openFlightStatusManager()">⚙ Statuses</button>`:'')+`<button class="btn btn-outline" onclick="printFlightList()">🖨️ Print list</button><button class="btn btn-outline" onclick="exportTable('flights')">⭳ Export</button>`) +
+  `<div class="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-4">${statusNames.map(s=>`<button onclick="setFlightStatusFilter('${esc(s)}')" class="surface bg-white border border-[#E1E8F0] rounded-xl p-3 text-left hover:shadow-card"><div class="text-xs text-muted font-semibold">${esc(s)}</div><div class="font-display font-bold text-xl">${counts[s]}</div></button>`).join('')}</div>
   <div class="grid sm:grid-cols-4 gap-3 mb-3">
     <input id="fFlSearch" oninput="renderFlightsTable()" placeholder="Search company, traveler, flight no., reference…" class="border rounded-lg px-3 py-2.5 sm:col-span-2">
-    <select id="fFlStatus" onchange="renderFlightsTable()" class="border rounded-lg px-3 py-2.5"><option value="">All statuses</option>${FLIGHT_STATUSES.map(s=>`<option>${s}</option>`).join('')}</select>
+    <select id="fFlStatus" onchange="renderFlightsTable()" class="border rounded-lg px-3 py-2.5"><option value="">All statuses</option>${statusNames.map(s=>`<option>${esc(s)}</option>`).join('')}</select>
     <select id="fFlCompany" onchange="renderFlightsTable()" class="border rounded-lg px-3 py-2.5"><option value="">All companies</option>${sortedCompanies.map(c=>`<option value="${c.id}">${esc(c.name)}</option>`).join('')}</select>
   </div>
   <div class="flex flex-wrap items-center gap-2 mb-4 text-sm"><span class="text-muted">Departing between</span>
@@ -2082,10 +2095,10 @@ function renderFlightsList(){
   renderFlightsTable();
 }
 function flightTotals(list){
-  const sum=st=>list.filter(f=>f.status===st).reduce((s,f)=>s+(Number(f.chargeTotal)||0),0);
-  const c=sum('CONFIRMED'), p=sum('PENDING');
-  return {confirmed:c, pending:p, total:c+p};
+  const parts=flightStatusDefs().filter(d=>d.counts).map(d=>({name:d.name, amount:list.filter(f=>f.status===d.name).reduce((a,f)=>a+(Number(f.chargeTotal)||0),0)}));
+  return { parts, total:parts.reduce((a,p)=>a+p.amount,0), excluded:flightStatusDefs().filter(d=>!d.counts).map(d=>d.name) };
 }
+function totalsParts(t){ return t.parts.map(p=>esc(p.name)+' '+fmtMoney(p.amount)).join(' · '); }
 function setFlightStatusFilter(s){ const el=document.getElementById('fFlStatus'); if(el){ el.value=(el.value===s?'':s); renderFlightsTable(); } }
 function clearFlightFilters(){ ['fFlSearch','fFlStatus','fFlCompany','fFlFrom','fFlTo'].forEach(id=>{ const el=document.getElementById(id); if(el) el.value=''; }); renderFlightsTable(); }
 function filteredFlights(){
@@ -2122,7 +2135,7 @@ function renderFlightsTable(){
   const list=filteredFlights(); window._flightsShown=list;
   const wrap=document.getElementById('flightsTableWrap'); if(!wrap) return;
   const tt=document.getElementById('flightsTotals'), tot=flightTotals(list);
-  if(tt) tt.innerHTML=`Charges for the records shown: <b>${fmtMoney(tot.total)}</b> <span class="text-muted">· confirmed ${fmtMoney(tot.confirmed)} · pending ${fmtMoney(tot.pending)} (declined and cancelled records are not counted)</span>`;
+  if(tt) tt.innerHTML=`Charges for the records shown: <b>${fmtMoney(tot.total)}</b> <span class="text-muted">· ${totalsParts(tot)}${tot.excluded.length? ' ('+tot.excluded.map(esc).join(', ')+' not counted)':''}</span>`;
   wrap.innerHTML = list.length? `<div class="overflow-x-auto">${card(`<table class="w-full"><thead><tr><th>Ref</th><th>Company</th><th>Traveler</th><th>Departure</th><th>Arrival</th><th>Travelers</th><th>Charge</th><th>Status</th><th>Processed</th></tr></thead><tbody class="divide-y divide-[#EEF3F9]">${list.map(f=>flightRowHTML(f,true)).join('')}</tbody></table>`)}</div>`
     : card(emptyState('No flight records match','✈️'));
 }
@@ -2139,7 +2152,7 @@ function openFlightForm(id, companyId){
   const body=`<div class="grid sm:grid-cols-2 gap-4">
     ${flightSection('Company & travelers')}
     ${field('Company*', `<select id="fl_company" class="w-full border rounded-lg px-3 py-2.5"><option value="">— Select company —</option>${companies.map(c=>`<option value="${c.id}" ${c.id===cid?'selected':''}>${esc(c.name)}</option>`).join('')}</select>`, true)}
-    ${field('Status*', selectHtml('fl_status',FLIGHT_STATUSES, f?.status||'PENDING'), true)}
+    ${field('Status*', selectHtml('fl_status',flightStatusNames(f&&f.status), f? f.status : defaultFlightStatusName()), true)}
     ${field("Traveler's description", `<textarea id="fl_traveler" rows="2" class="w-full border rounded-lg px-3 py-2.5" placeholder="e.g. Managing Director and two managers">${esc(f?.travelerDescription)}</textarea>`)}
     ${field('No. of members', inputInt('fl_members', f? f.membersCount : 1), true)}
     ${field('No. of non-members', inputInt('fl_non', f? f.nonMembersCount : 0), true)}
@@ -2234,7 +2247,7 @@ function openFlightView(id){
       ${row('Processing date', f.processingDate? fmtDate(f.processingDate):'')}
       ${row('Processed by', esc(f.processedBy))}
     </div>${f.remarks? row('Remarks', esc(f.remarks)):''}
-    ${can('edit')?`<div class="mt-4"><div class="text-xs text-muted mb-1">Quick status change</div><div class="flex flex-wrap gap-2">${FLIGHT_STATUSES.map(s=>`<button class="btn ${s===f.status?'btn-primary':'btn-outline'} !py-1.5 !px-3 text-xs" onclick="setFlightStatus('${f.id}','${s}')">${s}</button>`).join('')}</div></div>`:''}`;
+    ${can('edit')?`<div class="mt-4"><div class="text-xs text-muted mb-1">Quick status change</div><div class="flex flex-wrap gap-2">${flightStatusNames(f.status).map(s=>`<button class="btn ${s===f.status?'btn-primary':'btn-outline'} !py-1.5 !px-3 text-xs" data-st="${esc(s)}" onclick="setFlightStatus('${f.id}',this.dataset.st)">${esc(s)}</button>`).join('')}</div></div>`:''}`;
   openModal('Flight Record', body,
     `<button class="btn btn-ghost" onclick="closeModal()">Close</button>
      <button class="btn btn-outline" onclick="printFlight('${f.id}')">🖨️ Print</button>
@@ -2258,7 +2271,7 @@ function printFlight(id){
 function flightListTable(list){
   const rows=list.map(f=>[esc(f.ref), esc(flightCompanyName(f)), esc(f.travelerDescription||''), fmtDT(f.departureDate,f.departureTime), esc(f.departureFlightNo||''), fmtDT(f.arrivalDate,f.arrivalTime), esc(f.arrivalFlightNo||''), String(f.membersCount||0), String(f.nonMembersCount||0), esc(f.companionName||''), (Number(f.chargeTotal)||0)? fmtMoney(f.chargeTotal):'—', esc(f.status), fmtDate(f.processingDate)+' '+esc(f.processedBy||'')]);
   const tot=flightTotals(list);
-  return reportTable(['Ref','Company','Traveler','Departure','Flight','Arrival','Flight','Mem.','Non-mem.','Companion / family','Charge','Status','Processed'], rows)+`<div style="text-align:right;margin-top:10px;font-size:13px;font-weight:700;">Total charges (confirmed + pending): ${fmtMoney(tot.total)} <span style="font-weight:400;color:#5B7089;">— confirmed ${fmtMoney(tot.confirmed)}, pending ${fmtMoney(tot.pending)}</span></div>`;
+  return reportTable(['Ref','Company','Traveler','Departure','Flight','Arrival','Flight','Mem.','Non-mem.','Companion / family','Charge','Status','Processed'], rows)+`<div style="text-align:right;margin-top:10px;font-size:13px;font-weight:700;">Total charges (${tot.parts.map(p=>esc(p.name)).join(' + ')}): ${fmtMoney(tot.total)} <span style="font-weight:400;color:#5B7089;">— ${totalsParts(tot)}</span></div>`;
 }
 function printFlightList(){
   const list=(window._flightsShown && document.getElementById('flightsTableWrap'))? window._flightsShown : DB.flights.slice().sort((a,b)=>flightSortKey(b).localeCompare(flightSortKey(a)));
@@ -2280,14 +2293,74 @@ function flightMini(f){
 }
 function dashboardFlightCards(){
   const t=todayStr();
-  const upcoming=DB.flights.filter(f=>['CONFIRMED','PENDING'].includes(f.status) && f.departureDate && f.departureDate>=t).sort((a,b)=>flightSortKey(a).localeCompare(flightSortKey(b))).slice(0,6);
-  const pending=DB.flights.filter(f=>f.status==='PENDING').sort((a,b)=>flightSortKey(a).localeCompare(flightSortKey(b))).slice(0,6);
+  const upcoming=DB.flights.filter(f=>flightCounts(f.status) && f.departureDate && f.departureDate>=t).sort((a,b)=>flightSortKey(a).localeCompare(flightSortKey(b))).slice(0,6);
+  const pending=DB.flights.filter(f=>flightIsPending(f.status)).sort((a,b)=>flightSortKey(a).localeCompare(flightSortKey(b))).slice(0,6);
   return `<div class="grid lg:grid-cols-2 gap-5 mt-5">
     ${card(`<div class="p-5"><div class="flex items-center justify-between mb-3"><h3 class="font-display font-bold">✈️ Upcoming Flights</h3><a href="#flights" class="text-xs font-semibold text-brand-500">View all</a></div>${upcoming.map(flightMini).join('')||emptyState('No upcoming flights','✈️')}</div>`)}
     ${card(`<div class="p-5"><div class="flex items-center justify-between mb-3"><h3 class="font-display font-bold">Pending Flight Requests</h3><a href="#flights" class="text-xs font-semibold text-brand-500">View all</a></div>${pending.map(flightMini).join('')||emptyState('Nothing pending','✅')}</div>`)}
   </div>`;
 }
 
+
+/* ---------- add / edit / delete the list of statuses ---------- */
+function openFlightStatusManager(){
+  if(!can('configure')){ alert('Only Administrators and Supervisors can change the status list.'); return; }
+  window._fsDraft=flightStatusDefs().map(d=>({key:uid('fs'),orig:d.name,name:d.name,color:d.color||'grey',counts:!!d.counts,pending:!!d.pending,removed:false,deleting:false,moveTo:null}));
+  drawFlightStatusManager();
+}
+function fsUsed(name){ return DB.flights.filter(f=>f.status===name).length; }
+function drawFlightStatusManager(){
+  const rows=window._fsDraft, live=rows.filter(r=>!r.removed);
+  const rowHTML=r=>{
+    const used=r.orig? fsUsed(r.orig):0;
+    if(r.deleting){
+      const others=live.filter(x=>x.key!==r.key);
+      return `<div class="rounded-lg border border-[#F2C4C4] p-3"><div class="text-sm mb-2"><b>${esc(r.name||'(new status)')}</b> is used by <b>${used}</b> flight record${used===1?'':'s'}. Move them to:</div>
+        <div class="flex flex-wrap gap-2 items-center"><select id="fsmove_${r.key}" class="border rounded-lg px-3 py-2">${others.map(o=>`<option value="${o.key}">${esc(o.name||'(new status)')}</option>`).join('')}</select>
+        <button class="btn btn-danger !py-1.5 text-xs" onclick="fsConfirmDelete('${r.key}')">Move &amp; delete status</button><button class="btn btn-ghost !py-1.5 text-xs" onclick="fsCancelDelete('${r.key}')">Cancel</button></div></div>`;
+    }
+    return `<div class="rounded-lg border border-[#E1E8F0] dark:border-[#1E3050] p-3">
+      <div class="flex flex-wrap items-center gap-2">
+        <input value="${esc(r.name)}" oninput="fsSet('${r.key}','name',this.value,true)" placeholder="STATUS NAME" class="border rounded-lg px-3 py-2 font-semibold uppercase flex-1 min-w-[140px]">
+        <select onchange="fsSet('${r.key}','color',this.value)" class="border rounded-lg px-3 py-2">${Object.keys(FLIGHT_COLORS).map(c=>`<option value="${c}" ${c===r.color?'selected':''}>${FLIGHT_COLOR_LABELS[c]}</option>`).join('')}</select>
+        <span class="status-pill ${FLIGHT_COLORS[r.color]||'badge-cancelled'}">${esc((r.name||'NEW').toUpperCase())}</span>
+        <button class="text-xs text-dangerc font-semibold ml-auto" onclick="fsDelete('${r.key}')">Delete</button></div>
+      <div class="flex flex-wrap gap-x-5 gap-y-1 mt-2 text-xs">
+        <label class="flex items-center gap-1.5"><input type="checkbox" ${r.counts?'checked':''} onchange="fsSet('${r.key}','counts',this.checked,true)"> Counts toward charges, upcoming flights and alerts</label>
+        <label class="flex items-center gap-1.5"><input type="checkbox" ${r.pending?'checked':''} onchange="fsSet('${r.key}','pending',this.checked,true)"> Awaiting a decision (shown as pending request)</label>
+        <span class="text-muted">${used? 'used by '+used+' record'+(used===1?'':'s') : (r.orig?'not used yet':'new')}</span></div></div>`;
+  };
+  openModal('Flight statuses', `<p class="text-xs text-muted mb-3 leading-relaxed">Add your own statuses, rename them, change their colour or delete the ones you do not need. Renaming a status updates every flight record that uses it.</p>
+    <div class="space-y-2">${live.map(rowHTML).join('')}</div>
+    <button class="btn btn-outline mt-3 text-sm" onclick="fsAdd()">＋ Add status</button>`,
+    `<button class="btn btn-ghost" onclick="closeModal()">Cancel</button><button class="btn btn-primary" onclick="saveFlightStatuses()">Save statuses</button>`, true);
+}
+function fsRow(key){ return window._fsDraft.find(r=>r.key===key); }
+function fsSet(key,prop,val,noRedraw){ const r=fsRow(key); if(!r) return; r[prop]=val; if(!noRedraw) drawFlightStatusManager(); }
+function fsAdd(){ window._fsDraft.push({key:uid('fs'),orig:null,name:'',color:'blue',counts:true,pending:false,removed:false,deleting:false,moveTo:null}); drawFlightStatusManager(); }
+function fsDelete(key){
+  const r=fsRow(key), live=window._fsDraft.filter(x=>!x.removed);
+  if(live.length<=1){ alert('You need at least one status.'); return; }
+  if(r.orig && fsUsed(r.orig)>0){ r.deleting=true; } else { r.removed=true; }
+  drawFlightStatusManager();
+}
+function fsCancelDelete(key){ fsRow(key).deleting=false; drawFlightStatusManager(); }
+function fsConfirmDelete(key){ const r=fsRow(key); r.moveTo=document.getElementById('fsmove_'+key).value; r.removed=true; r.deleting=false; drawFlightStatusManager(); }
+function saveFlightStatuses(){
+  const rows=window._fsDraft, live=rows.filter(r=>!r.removed);
+  const final=new Map(live.map(r=>[r.key,(r.name||'').trim().toUpperCase()]));
+  const names=[...final.values()];
+  if(names.some(n=>!n)){ alert('Every status needs a name.'); return; }
+  if(new Set(names).size!==names.length){ alert('Two statuses have the same name. Please make each name different.'); return; }
+  const map={};
+  live.forEach(r=>{ if(r.orig) map[r.orig]=final.get(r.key); });
+  rows.filter(r=>r.removed && r.orig).forEach(r=>{ const t=live.find(x=>x.key===r.moveTo)||live[0]; map[r.orig]=final.get(t.key); });
+  let moved=0;
+  DB.flights.forEach(f=>{ const to=map[f.status]; if(to!==undefined && to!==f.status){ f.status=to; f.updatedAt=new Date().toISOString(); moved++; } });
+  DB.settings.flightStatuses=live.map(r=>({name:final.get(r.key),color:r.color,counts:!!r.counts,pending:!!r.pending}));
+  saveDB(); logAction('Changed the flight status list ('+names.join(', ')+')'+(moved?' — updated '+moved+' flight record'+(moved===1?'':'s'):''));
+  closeModal(); route(); toast('Statuses saved'+(moved?' · '+moved+' record'+(moved===1?'':'s')+' updated':''));
+}
 /* ============================= CLOUD (FIREBASE) LAYER ============================= */
 let fs=null, auth=null;
 window.FB_READY=false; window.__ME=null; window.__BUSY=false;
