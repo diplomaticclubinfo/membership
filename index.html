@@ -144,7 +144,7 @@ window.LIBS.firebase = (function(){
       <p id="authSub" class="text-brand-100 text-sm mt-1"></p>
     </div>
     <div id="authPanel" class="bg-white rounded-2xl shadow-card p-6"></div>
-    <p class="text-center text-[11px] text-brand-100 mt-4">Cloud build 2026-12-23-c2 · Firebase</p>
+    <p class="text-center text-[11px] text-brand-100 mt-4">Cloud build 2026-12-28-c3 · Firebase</p>
   </div>
 </div>
 
@@ -990,29 +990,6 @@ function renderSearchResults(q){
 }
 
 /* ============================= REPORTS ============================= */
-function renderReports(){
-  const app=document.getElementById('app');
-  const reports=[
-    {t:'Company Directory', d:'All companies with contact & status', fn:'printCompanyDirectory'},
-    {t:'Employee Report', d:'Full employee roster', fn:'printEmployeeReport'},
-    {t:'Family Report', d:'All family members with age group', fn:'printFamilyReport'},
-    {t:'Payment Report', d:'Every payment on record', fn:'printPaymentReport'},
-    {t:'Income Report', d:'Income summarized by month', fn:'printIncomeReport'},
-    {t:'Expiry Report', d:'Companies expiring soon or expired', fn:'printExpiryReport'},
-    {t:'Cancelled Membership Report', d:'All cancelled / suspended companies', fn:'printCancelledReport'},
-    {t:'Renewal Report', d:'Companies with renewal history', fn:'printRenewalReport'},
-    {t:'Birthday Report', d:'Upcoming birthdays, employees & family', fn:'printBirthdayReport'},
-    {t:'Flight Report', d:'All travel records with status', fn:'printFlightReport'},
-  ];
-  app.innerHTML = pageHeader('Reports', 'Generate printable, exportable reports') +
-  `<div class="grid sm:grid-cols-2 lg:grid-cols-3 gap-4 mb-8">
-    ${reports.map(r=>`<div class="surface bg-white border border-[#E1E8F0] rounded-2xl p-5 shadow-card">
-      <div class="text-2xl mb-2">🖨️</div><div class="font-display font-bold">${r.t}</div><div class="text-xs text-muted mt-1 mb-4">${r.d}</div>
-      <button class="btn btn-outline text-sm w-full justify-center" onclick="${r.fn}()">Generate & Print</button>
-    </div>`).join('')}
-  </div>
-  <div class="mb-3"><h3 class="font-display font-bold">Per-Company Documents</h3><p class="text-muted text-sm">Open any company to print its Profile or Membership Certificate, or open any employee to print their Membership Card.</p></div>`;
-}
 function reportShell(title, subtitle, bodyHtml){
   return `<div style="font-family:Arial,sans-serif; color:#10233F;">
     <div style="display:flex; justify-content:space-between; align-items:center; border-bottom:3px solid #1B5FA8; padding-bottom:12px; margin-bottom:16px;">
@@ -1036,27 +1013,6 @@ function printHTML(html, pageCss){
   setTimeout(()=>window.print(),80);
 }
 
-function printCompanyDirectory(){
-  const rows=DB.companies.map(c=>[esc(c.name), esc(c.crNumber), esc(c.industry), esc(c.telephone), esc(c.email), computeStatus(c)]);
-  printHTML(reportShell('Company Directory','All registered companies', reportTable(['Company','CR Number','Industry','Telephone','Email','Status'], rows)));
-}
-function printEmployeeReport(){
-  const rows=DB.employees.map(e=>{ const c=DB.companies.find(x=>x.id===e.companyId); return [e.membershipId, esc(e.firstName+' '+e.lastName), esc(c?.name), esc(e.department), esc(e.nationality), calcAge(e.dob)]; });
-  printHTML(reportShell('Employee Report','Full employee roster', reportTable(['Membership ID','Name','Company','Department','Nationality','Age'], rows)));
-}
-function printFamilyReport(){
-  const rows=DB.family.map(f=>{ const e=DB.employees.find(x=>x.id===f.employeeId); const age=calcAge(f.dob); return [esc(f.familyId||f.membershipId||e?.membershipId||'—'), esc(f.membershipId||e?.membershipId||'—'), esc(f.firstName+' '+f.lastName), esc(f.relation), esc(e?e.firstName+' '+e.lastName:'—'), age, age>=18?'Adult':'Minor']; });
-  printHTML(reportShell('Family Report','All family members on record', reportTable(['Family ID','Shared Base ID','Name','Relation','Employee','Age','Type'], rows)));
-}
-function printPaymentReport(){
-  const rows=DB.payments.map(p=>{ const c=DB.companies.find(x=>x.id===p.companyId); return [fmtDate(p.date), esc(c?.name), fmtMoney(p.amount), esc(p.method), esc(p.invoiceNo), esc(p.receiptNo)]; });
-  printHTML(reportShell('Payment Report','All recorded payments', reportTable(['Date','Company','Amount','Method','Invoice','Receipt'], rows)+`<div style="text-align:right;margin-top:10px;font-weight:700;">Total: ${fmtMoney(DB.payments.reduce((s,p)=>s+Number(p.amount||0),0))}</div>`));
-}
-function printIncomeReport(){
-  const map={}; DB.payments.forEach(p=>{ const m=p.date.slice(0,7); map[m]=(map[m]||0)+Number(p.amount||0); });
-  const rows=Object.entries(map).sort((a,b)=>a[0].localeCompare(b[0])).map(([m,v])=>[m, fmtMoney(v)]);
-  printHTML(reportShell('Income Report','Income summarized by month', reportTable(['Month','Income'], rows)));
-}
 function printExpiryReport(){
   const rows=DB.companies.filter(c=>{ const d=daysBetween(todayStr(),c.membershipExpiry); return d<=60; }).sort((a,b)=>a.membershipExpiry.localeCompare(b.membershipExpiry)).map(c=>[esc(c.name), fmtDate(c.membershipExpiry), daysBetween(todayStr(),c.membershipExpiry), computeStatus(c)]);
   printHTML(reportShell('Expiry Report','Companies expiring within 60 days or already expired', reportTable(['Company','Expiry Date','Days Remaining','Status'], rows)));
@@ -1064,15 +1020,6 @@ function printExpiryReport(){
 function printCancelledReport(){
   const rows=DB.companies.filter(c=>['Cancelled','Suspended'].includes(computeStatus(c))).map(c=>[esc(c.name), computeStatus(c), fmtDate(c.lastUpdated)]);
   printHTML(reportShell('Cancelled Membership Report','Cancelled and suspended companies', reportTable(['Company','Status','Last Updated'], rows)));
-}
-function printRenewalReport(){
-  const rows=DB.companies.filter(c=>c.lastRenewedDate).map(c=>[esc(c.name), fmtDate(c.lastRenewedDate), fmtDate(c.membershipExpiry)]);
-  printHTML(reportShell('Renewal Report','Companies with a renewal on record', reportTable(['Company','Renewed On','New Expiry'], rows)));
-}
-function printBirthdayReport(){
-  const all=[...DB.employees.map(e=>({name:e.firstName+' '+e.lastName, dob:e.dob, type:'Employee'})), ...DB.family.map(f=>({name:f.firstName+' '+f.lastName, dob:f.dob, type:'Family'}))].filter(x=>x.dob).sort((a,b)=>a.dob.slice(5).localeCompare(b.dob.slice(5)));
-  const rows=all.map(p=>[esc(p.name), p.type, fmtDate(p.dob), p.dob.slice(5)]);
-  printHTML(reportShell('Birthday Report','All employees and family members, sorted by birthday', reportTable(['Name','Type','Date of Birth','MM-DD'], rows)));
 }
 function printCompanyProfile(id){
   const c=DB.companies.find(x=>x.id===id);
@@ -1120,7 +1067,7 @@ function exportTable(type){
   if(type==='companies') rows=DB.companies.map(c=>({ CompanyID:c.companyId, Name:c.name, CR:c.crNumber, Industry:c.industry, Telephone:c.telephone, Email:c.email, Status:computeStatus(c), Expiry:c.membershipExpiry, TotalPaid:totalPaid(c.id) }));
   if(type==='employees') rows=DB.employees.map(e=>({ MembershipID:e.membershipId, Name:e.firstName+' '+e.lastName, Company:DB.companies.find(c=>c.id===e.companyId)?.name, Department:e.department, Nationality:e.nationality, Age:calcAge(e.dob) }));
   if(type==='family') rows=DB.family.map(f=>({ FamilyID:f.familyId||f.membershipId||DB.employees.find(e=>e.id===f.employeeId)?.membershipId, SharedBaseID:f.membershipId||DB.employees.find(e=>e.id===f.employeeId)?.membershipId, Name:f.firstName+' '+f.lastName, Relation:f.relation, Employee:DB.employees.find(e=>e.id===f.employeeId)?.firstName+' '+DB.employees.find(e=>e.id===f.employeeId)?.lastName, Age:calcAge(f.dob), Type:calcAge(f.dob)>=18?'Adult':'Minor' }));
-  if(type==='flights') rows=DB.flights.map(f=>({ Ref:f.ref, Company:flightCompanyName(f), 'Traveler description':f.travelerDescription, 'Members':f.membersCount, 'Non-members':f.nonMembersCount, 'Companion / family':f.companionName, 'Companion / family purpose':f.companionPurpose, 'Charge per non-member per flight':f.chargeRate, 'Flights charged':f.flightsCount, 'Total charge':f.chargeTotal, 'Departure date':f.departureDate, 'Departure time':f.departureTime, 'Departure flight no.':f.departureFlightNo, 'Arrival date':f.arrivalDate, 'Arrival time':f.arrivalTime, 'Arrival flight no.':f.arrivalFlightNo, 'Processing date':f.processingDate, 'Processed by':f.processedBy, Status:f.status, Remarks:f.remarks }));
+  if(type==='flights') rows=DB.flights.map(f=>({ Ref:f.ref, Company:flightCompanyName(f), Member:flightMemberText(f), 'Traveler description':f.travelerDescription, 'Members':f.membersCount, 'Non-members':f.nonMembersCount, 'Companion / family':f.companionName, 'Companion / family purpose':f.companionPurpose, 'Charge per non-member per flight':f.chargeRate, 'Flights charged':f.flightsCount, 'Total charge':f.chargeTotal, 'Departure date':f.departureDate, 'Departure time':f.departureTime, 'Departure flight no.':f.departureFlightNo, 'Arrival date':f.arrivalDate, 'Arrival time':f.arrivalTime, 'Arrival flight no.':f.arrivalFlightNo, 'Processing date':f.processingDate, 'Processed by':f.processedBy, Status:f.status, Remarks:f.remarks }));
   if(type==='payments') rows=DB.payments.map(p=>({ Date:p.date, Company:DB.companies.find(c=>c.id===p.companyId)?.name, Amount:p.amount, Method:p.method, Invoice:p.invoiceNo, Receipt:p.receiptNo }));
   if(!rows.length){ alert('Nothing to export.'); return; }
   if(!(window.LIBS_OK && window.LIBS_OK.xlsx)){ alert('Excel export is unavailable right now — the export library could not be loaded (check the notice banner at the top of the page).'); return; }
@@ -1139,7 +1086,7 @@ function renderSettings(){
     ${can('configure')?orgSetupCard()+idNumberingCard()+flightChargeCard():''}
     ${card(`<div class="p-5"><h3 class="font-display font-bold mb-3">Your Account</h3>${infoRow('Name', u.name)}${infoRow('Username', u.username)}${infoRow('Role', u.role)}</div>`)}
     ${card(`<div class="p-5"><h3 class="font-display font-bold mb-3">Appearance</h3><div class="flex items-center justify-between"><span class="text-sm">Dark mode</span><button class="btn btn-outline" onclick="toggleTheme()">Toggle Theme</button></div></div>`)}
-    ${card(`<div class="p-5"><h3 class="font-display font-bold mb-3">System Summary</h3>${infoRow('Companies', DB.companies.length)}${infoRow('Employees', DB.employees.length)}${infoRow('Family Members', DB.family.length)}${infoRow('Payments Recorded', DB.payments.length)}${infoRow('Next Membership Sequence', formatMembershipId((DB.settings.membershipSeq||0)+1))}${infoRow('App Build', '2026-12-23-cloud2')}</div>`)}
+    ${card(`<div class="p-5"><h3 class="font-display font-bold mb-3">System Summary</h3>${infoRow('Companies', DB.companies.length)}${infoRow('Employees', DB.employees.length)}${infoRow('Family Members', DB.family.length)}${infoRow('Payments Recorded', DB.payments.length)}${infoRow('Next Membership Sequence', formatMembershipId((DB.settings.membershipSeq||0)+1))}${infoRow('App Build', '2026-12-28-cloud3')}</div>`)}
     ${card(`<div class="p-5"><h3 class="font-display font-bold mb-3">Data & Backup</h3><p class="text-xs text-muted mb-3">Every change is saved automatically to your Firebase cloud database and shared with all staff at once. Download a backup file now and then as an extra safety copy.</p>
       <div class="flex gap-2 flex-wrap"><button class="btn btn-outline" onclick="downloadBackup()">⭳ Download Backup (.json)</button><label class="btn btn-outline cursor-pointer">⭱ Restore Backup<input type="file" accept=".json" class="hidden" onchange="restoreBackup(event)"></label></div></div>`)}
   </div>
@@ -1395,14 +1342,14 @@ function makeQR(text,size){
 function cardDataEmployee(e){
   const c=DB.companies.find(x=>x.id===e.companyId)||{};
   return { cardTitle:'MEMBERSHIP CARD', orgName:DB.settings.orgName, companyName:c.name||'', memberName:e.firstName+' '+e.lastName, role:e.position||'',
-    memberId:e.membershipId, expiry:'Expires '+fmtDate(c.membershipExpiry), cardNumber:e.cardNumber||'', photo:photoOf(e,'emp'),
+    memberId:e.membershipId, expiry:'Valid until '+fmtDate(c.membershipExpiry), cardNumber:e.cardNumber||'', photo:photoOf(e,'emp'),
     qrText:JSON.stringify({id:e.membershipId,name:e.firstName+' '+e.lastName,company:c.name,expiry:c.membershipExpiry}) };
 }
 function cardDataFamily(f){
   const e=DB.employees.find(x=>x.id===f.employeeId)||{}; const c=DB.companies.find(x=>x.id===e.companyId)||{};
   const famNo=f.familyId||((f.membershipId||e.membershipId||'')+'-F1');
   return { cardTitle:'FAMILY MEMBER CARD', orgName:DB.settings.orgName, companyName:c.name||'', memberName:f.firstName+' '+f.lastName,
-    role:f.relation+' of '+(e.firstName||'')+' '+(e.lastName||''), memberId:famNo, expiry:'Expires '+fmtDate(c.membershipExpiry), cardNumber:'', photo:photoOf(f,'fam'),
+    role:f.relation+' of '+(e.firstName||'')+' '+(e.lastName||''), memberId:famNo, expiry:'Valid until '+fmtDate(c.membershipExpiry), cardNumber:'', photo:photoOf(f,'fam'),
     qrText:JSON.stringify({familyId:famNo,name:f.firstName+' '+f.lastName,relation:f.relation,ofEmployee:(e.firstName||'')+' '+(e.lastName||''),company:c.name,expiry:c.membershipExpiry}) };
 }
 function sampleCardData(mode, group){
@@ -1418,7 +1365,7 @@ function sampleCardData(mode, group){
   } else if(e) return cardDataEmployee(e);
   const id=formatMembershipId(1);
   return { cardTitle: mode==='family'?'FAMILY MEMBER CARD':'MEMBERSHIP CARD', orgName:DB.settings.orgName, companyName:'Sample Company LLC', memberName:'Sample Member',
-    role: mode==='family'?'Spouse of Sample Member':'Manager', memberId: mode==='family'? id+'-F1': id, expiry:'Expires 31 Dec '+(new Date().getFullYear()+1), cardNumber:'CARD-100001', qrText:'SAMPLE' };
+    role: mode==='family'?'Spouse of Sample Member':'Manager', memberId: mode==='family'? id+'-F1': id, expiry:'Valid until 31 Dec '+(new Date().getFullYear()+1), cardNumber:'CARD-100001', qrText:'SAMPLE' };
 }
 function renderCardHTML(side, data, edit){
   const bg = side.bg ? `background:url('${side.bg}') center/cover no-repeat;`
@@ -2026,6 +1973,18 @@ function flightBadge(st){
   return `<span class="status-pill ${FLIGHT_COLORS[(d&&d.color)||'grey']||'badge-cancelled'}">${esc(st||'—')}</span>`;
 }
 function flightCompanyName(f){ const c=DB.companies.find(x=>x.id===f.companyId); return c? c.name : (f.companyName||'—'); }
+function flightMemberOptions(cid,sel){
+  return DB.employees.filter(e=>e.companyId===cid).sort((a,b)=>(a.firstName+a.lastName).localeCompare(b.firstName+b.lastName))
+    .map(e=>`<option value="${e.id}" ${e.id===sel?'selected':''}>${esc(e.firstName+' '+e.lastName)} — ${esc(e.membershipId)}</option>`).join('');
+}
+function flightMemberRefresh(){
+  const c=document.getElementById('fl_company'), m=document.getElementById('fl_member'); if(!c||!m) return;
+  m.innerHTML='<option value="">— not linked to a specific member —</option>'+flightMemberOptions(c.value,'');
+}
+function flightMemberText(f){
+  const e=f.employeeId? DB.employees.find(x=>x.id===f.employeeId) : null;
+  return e? `${e.firstName} ${e.lastName} (${e.membershipId})` : (f.memberLabel||'');
+}
 function fmtDT(d,t){ return d? fmtDate(d)+(t? ' · '+esc(t):'') : '—'; }
 function flightSortKey(f){ return (f.departureDate||f.arrivalDate||'')+' '+(f.departureTime||f.arrivalTime||''); }
 function nextFlightRef(){
@@ -2143,7 +2102,7 @@ function filteredFlights(){
     if(from && (!d || d<from)) return false;
     if(to && (!d || d>to)) return false;
     if(q){
-      const hay=[f.ref,flightCompanyName(f),f.travelerDescription,f.companionName,f.companionPurpose,f.departureFlightNo,f.arrivalFlightNo,f.processedBy,f.remarks].join(' ').toLowerCase();
+      const hay=[f.ref,flightCompanyName(f),flightMemberText(f),f.travelerDescription,f.companionName,f.companionPurpose,f.departureFlightNo,f.arrivalFlightNo,f.processedBy,f.remarks].join(' ').toLowerCase();
       if(!hay.includes(q)) return false;
     }
     return true;
@@ -2154,7 +2113,7 @@ function flightRowHTML(f,full){
   return `<tr class="hover:bg-[#F7FAFD] dark:hover:bg-[#0F1B2D] cursor-pointer" onclick="openFlightView('${f.id}')">
     <td class="font-mono text-xs font-semibold whitespace-nowrap">${esc(f.ref)}</td>
     ${full?`<td><div class="font-semibold">${esc(flightCompanyName(f))}</div></td>`:''}
-    <td class="max-w-[220px]"><div class="truncate">${esc(f.travelerDescription||'—')}</div></td>
+    <td class="max-w-[220px]"><div class="truncate">${esc(f.travelerDescription||'—')}</div>${flightMemberText(f)?`<div class="text-xs text-muted truncate">${esc(flightMemberText(f))}</div>`:''}</td>
     <td class="whitespace-nowrap">${fmtDT(f.departureDate,f.departureTime)}<div class="text-xs text-muted font-mono">${esc(f.departureFlightNo||'')}</div></td>
     <td class="whitespace-nowrap">${fmtDT(f.arrivalDate,f.arrivalTime)}<div class="text-xs text-muted font-mono">${esc(f.arrivalFlightNo||'')}</div></td>
     <td class="whitespace-nowrap text-sm">${esc(paxText(f))}</td>
@@ -2183,8 +2142,9 @@ function openFlightForm(id, companyId){
   const companies=DB.companies.slice().sort((a,b)=>a.name.localeCompare(b.name));
   const body=`<div class="grid sm:grid-cols-2 gap-4">
     ${flightSection('Company & travelers')}
-    ${field('Company*', `<select id="fl_company" class="w-full border rounded-lg px-3 py-2.5"><option value="">— Select company —</option>${companies.map(c=>`<option value="${c.id}" ${c.id===cid?'selected':''}>${esc(c.name)}</option>`).join('')}</select>`, true)}
+    ${field('Company*', `<select id="fl_company" onchange="flightMemberRefresh()" class="w-full border rounded-lg px-3 py-2.5"><option value="">— Select company —</option>${companies.map(c=>`<option value="${c.id}" ${c.id===cid?'selected':''}>${esc(c.name)}</option>`).join('')}</select>`, true)}
     ${field('Status*', selectHtml('fl_status',flightStatusNames(f&&f.status), f? f.status : defaultFlightStatusName()), true)}
+    ${field('Member traveling (optional)', `<select id="fl_member" class="w-full border rounded-lg px-3 py-2.5"><option value="">— not linked to a specific member —</option>${flightMemberOptions(cid, f&&f.employeeId)}</select>`)}
     ${field("Traveler's description", `<textarea id="fl_traveler" rows="2" class="w-full border rounded-lg px-3 py-2.5" placeholder="e.g. Managing Director and two managers">${esc(f?.travelerDescription)}</textarea>`)}
     ${field('No. of members', inputInt('fl_members', f? f.membersCount : 1), true)}
     ${field('No. of non-members', inputInt('fl_non', f? f.nonMembersCount : 0), true)}
@@ -2228,7 +2188,7 @@ function saveFlight(id){
   const co=DB.companies.find(c=>c.id===companyId);
   const rate=Math.max(0,parseFloat(g('fl_rate'))||0);
   let nFlights=parseInt(g('fl_flights')); if(isNaN(nFlights)) nFlights=flightAutoCount(); nFlights=Math.max(0,nFlights);
-  const data={ chargeRate:rate, flightsCount:nFlights, chargeTotal:Math.round(non*rate*nFlights*100)/100, companyId, companyName:co?co.name:'', status, travelerDescription:g('fl_traveler').trim(), membersCount:members, nonMembersCount:non,
+  const data={ chargeRate:rate, flightsCount:nFlights, chargeTotal:Math.round(non*rate*nFlights*100)/100, companyId, companyName:co?co.name:'', employeeId:g('fl_member'), memberLabel:(()=>{ const e=DB.employees.find(x=>x.id===g('fl_member')); return e? e.firstName+' '+e.lastName+' ('+e.membershipId+')' : ''; })(), status, travelerDescription:g('fl_traveler').trim(), membersCount:members, nonMembersCount:non,
     companionName:g('fl_compname').trim(), companionPurpose:g('fl_comppurpose').trim(),
     departureDate:depDate, departureTime:g('fl_depTime'), departureFlightNo:depNo, arrivalDate:arrDate, arrivalTime:g('fl_arrTime'), arrivalFlightNo:arrNo,
     processingDate:g('fl_procDate'), processedBy:g('fl_procBy').trim(), remarks:g('fl_remarks').trim(), updatedAt:new Date().toISOString() };
@@ -2266,6 +2226,7 @@ function openFlightView(id){
   const row=(l,v)=>`<div class="py-2 border-b border-[#EEF3F9] dark:border-[#1E3050]"><div class="text-xs text-muted">${l}</div><div class="text-sm font-medium whitespace-pre-line">${(v===undefined||v===null||v==='')?'—':v}</div></div>`;
   const body=`<div class="flex items-center justify-between mb-3"><div><div class="font-mono text-xs text-muted">${esc(f.ref)}</div><div class="font-display font-bold text-lg">${esc(flightCompanyName(f))}</div></div>${flightBadge(f.status)}</div>
     <div class="grid sm:grid-cols-2 gap-x-6">
+      ${row('Member traveling', esc(flightMemberText(f)))}
       ${row("Traveler's description", esc(f.travelerDescription))}
       ${row('Travelers', esc(paxText(f)))}
       ${row('Companion / family', esc(f.companionName))}
@@ -2292,7 +2253,7 @@ function printFlight(id){
   const r=(l,v)=>`<tr><td style="padding:7px 10px;border-bottom:1px solid #E1E8F0;width:34%;color:#5B7089;">${l}</td><td style="padding:7px 10px;border-bottom:1px solid #E1E8F0;font-weight:600;white-space:pre-line;">${v||'—'}</td></tr>`;
   const body=`<div style="margin-bottom:12px;font-size:13px;">Status: <b>${esc(f.status)}</b></div>
     <table style="width:100%;border-collapse:collapse;font-size:13px;">
-      ${r('Company',esc(flightCompanyName(f)))}${r("Traveler's description",esc(f.travelerDescription))}${r('No. of members',esc(String(f.membersCount||0)))}${r('No. of non-members',esc(String(f.nonMembersCount||0)))}
+      ${r('Company',esc(flightCompanyName(f)))}${r('Member traveling',esc(flightMemberText(f)))}${r("Traveler's description",esc(f.travelerDescription))}${r('No. of members',esc(String(f.membersCount||0)))}${r('No. of non-members',esc(String(f.nonMembersCount||0)))}
       ${r('Companion / family',esc(f.companionName))}${r('Purpose of companion / family travel',esc(f.companionPurpose))}
       ${r('Departure date & time',fmtDT(f.departureDate,f.departureTime))}${r('Departure flight no.',esc(f.departureFlightNo))}
       ${r('Arrival date & time',fmtDT(f.arrivalDate,f.arrivalTime))}${r('Arrival flight no.',esc(f.arrivalFlightNo))}
@@ -2399,6 +2360,274 @@ function saveFlightStatuses(){
   saveDB(); logAction('Changed the flight status list ('+names.join(', ')+')'+(moved?' — updated '+moved+' flight record'+(moved===1?'':'s'):''));
   closeModal(); route(); toast('Statuses saved'+(moved?' · '+moved+' record'+(moved===1?'':'s')+' updated':''));
 }
+/* ============================= REPORTS (with filters) ============================= */
+const RP_PAGE_P='@page{size:A4;margin:10mm}', RP_PAGE_L='@page{size:A4 landscape;margin:8mm}';
+function rpVal(id){ const el=document.getElementById(id); return el? (el.value||'') : ''; }
+function rpInRange(d,from,to){ if(!d) return false; if(from && d<from) return false; if(to && d>to) return false; return true; }
+function rpRangeText(from,to){ if(from&&to) return fmtDate(from)+' – '+fmtDate(to); if(from) return 'From '+fmtDate(from); if(to) return 'Up to '+fmtDate(to); return 'All dates'; }
+function rpDates(prefix){
+  const from=rpVal(prefix+'_from'), to=rpVal(prefix+'_to');
+  if(from && to && from>to){ alert('The “from” date is after the “to” date. Please check the dates.'); return null; }
+  return {from,to};
+}
+function rpByName(a,b){ return (a.name||'').localeCompare(b.name||''); }
+function rpCompanyName(id){ const c=DB.companies.find(x=>x.id===id); return c? c.name : ''; }
+function rpEmpName(e){ return [e.firstName,e.middleName,e.lastName].filter(Boolean).join(' '); }
+function rpMemberLabel(e){ const c=rpCompanyName(e.companyId); return `${e.membershipId} — ${e.firstName} ${e.lastName}${c? ' ('+c+')' : ''}`; }
+function rpResolveMember(inputId){
+  const v=rpVal(inputId).trim(); if(!v) return {all:true};
+  const low=v.toLowerCase();
+  let hit=DB.employees.filter(e=>rpMemberLabel(e).toLowerCase()===low); if(hit.length===1) return {emp:hit[0]};
+  hit=DB.employees.filter(e=>(e.membershipId||'').toLowerCase()===low || (e.cardNumber||'').toLowerCase()===low); if(hit.length===1) return {emp:hit[0]};
+  hit=DB.employees.filter(e=>rpMemberLabel(e).toLowerCase().includes(low)); if(hit.length===1) return {emp:hit[0]};
+  if(!hit.length) alert('No member matches “'+v+'”. Pick one from the list that appears as you type, or leave the box empty for all members.');
+  else alert(hit.length+' members match “'+v+'”. Please pick one from the list.');
+  return null;
+}
+function rpPreset(prefix,kind){
+  const pad=n=>String(n).padStart(2,'0'), f=(y,m,d)=>y+'-'+pad(m)+'-'+pad(d), now=new Date(), y=now.getFullYear(), m=now.getMonth()+1;
+  let a='',b='';
+  if(kind==='month'){ a=f(y,m,1); b=f(y,m,new Date(y,m,0).getDate()); }
+  else if(kind==='lastmonth'){ const py=m===1?y-1:y, pm=m===1?12:m-1; a=f(py,pm,1); b=f(py,pm,new Date(py,pm,0).getDate()); }
+  else if(kind==='year'){ a=f(y,1,1); b=f(y,12,31); }
+  else if(kind==='lastyear'){ a=f(y-1,1,1); b=f(y-1,12,31); }
+  document.getElementById(prefix+'_from').value=a; document.getElementById(prefix+'_to').value=b;
+}
+function rpMoney(n){ return fmtMoney(n); }
+
+/* ---------- report documents ---------- */
+function rpSectionHTML(sec){
+  let h=`<div style="margin-bottom:14px;${sec.keep?'page-break-inside:avoid;':''}">`;
+  if(sec.heading) h+=`<h3 style="font-size:14px;margin:14px 0 6px;color:#0B2545;">${esc(sec.heading)}</h3>`;
+  if(sec.lines){
+    const items=sec.lines.filter(l=>l[1]!==undefined && l[1]!==null && String(l[1])!=='' && l[1]!=='—');
+    h+=`<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:4px 16px;font-size:12px;margin-bottom:8px;">${items.map(l=>`<div><span style="color:#5B7089;">${esc(l[0])}:</span> <b>${esc(String(l[1]))}</b></div>`).join('')}</div>`;
+  }
+  if(sec.headers){
+    h+= sec.rows.length? reportTable(sec.headers, sec.rows.map(r=>r.map(c=>esc(String(c===undefined||c===null?'':c)))))
+                       : `<div style="font-size:12px;color:#5B7089;padding:6px 0;">${esc(sec.empty||'No records.')}</div>`;
+  }
+  if(sec.footer) h+=`<div style="text-align:right;margin-top:8px;font-size:13px;font-weight:700;">${esc(sec.footer)}</div>`;
+  return h+'</div>';
+}
+function rpDocHTML(rep){ return reportShell(rep.title, rep.subtitle||'', rep.sections.map(rpSectionHTML).join('')); }
+function printReportDoc(rep){ printHTML(rpDocHTML(rep), rep.landscape? RP_PAGE_L : RP_PAGE_P); logAction('Printed '+rep.title); }
+function exportReportExcel(rep){
+  if(!(window.LIBS_OK && window.LIBS_OK.xlsx)){ alert('Excel export is unavailable right now — the export library could not be loaded (check the notice banner at the top of the page).'); return; }
+  const ws=XLSX.utils.aoa_to_sheet([rep.flat.headers].concat(rep.flat.rows));
+  const wb=XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb,ws,'Report');
+  XLSX.writeFile(wb, rep.file+'_'+todayStr()+'.xlsx'); logAction('Exported '+rep.title+' to Excel');
+}
+function runReport(id,mode){
+  const b=RP_BUILDERS[id]; if(!b) return;
+  const rep=b(); if(!rep) return;
+  if(mode==='excel') exportReportExcel(rep); else printReportDoc(rep);
+}
+
+/* ---------- 1. Family report: choose a member ---------- */
+function buildFamilyReport(){
+  const m=rpResolveMember('rp_family_member'); if(!m) return null;
+  const emps= m.all? DB.employees.slice().sort((a,b)=>(rpCompanyName(a.companyId)+a.firstName+a.lastName).localeCompare(rpCompanyName(b.companyId)+b.firstName+b.lastName)) : [m.emp];
+  if(!emps.length){ alert('There are no members yet.'); return null; }
+  const sections=[], flat=[];
+  emps.forEach(e=>{
+    const c=DB.companies.find(x=>x.id===e.companyId)||{}, fam=employeeFamily(e.id).slice();
+    const ad=fam.filter(f=>calcAge(f.dob)>=18).length, mi=fam.length-ad;
+    sections.push({ keep:true, heading:`${rpEmpName(e)} — ${e.membershipId}`,
+      lines:[['Company',c.name],['Membership ID',e.membershipId],['Employee no.',e.employeeNo],['Card number',e.cardNumber],['Gender',e.gender],['Nationality',e.nationality],
+        ['Date of birth', e.dob? fmtDate(e.dob)+' (age '+calcAge(e.dob)+')':''],['Department',e.department],['Position',e.position],['Mobile',e.mobile],['Email',e.email],
+        ['Date joined company',e.dateJoinedCompany? fmtDate(e.dateJoinedCompany):''],['Valid until',c.membershipExpiry? fmtDate(c.membershipExpiry):''],['Membership status',c.id? computeStatus(c):''],
+        ['Emergency contact',e.emergencyContact],['Family members',`${fam.length} total — ${ad} adult${ad===1?'':'s'}, ${mi} minor${mi===1?'':'s'}`]],
+      headers:['Family ID','Name','Relation','Gender','Nationality','Date of birth','Age','Group','Remarks'],
+      rows:fam.map(f=>{ const age=calcAge(f.dob); return [f.familyId||f.membershipId||'', [f.firstName,f.middleName,f.lastName].filter(Boolean).join(' '), f.relation, f.gender, f.nationality, f.dob? fmtDate(f.dob):'', age===null?'':String(age), age>=18?'Adult':'Minor', f.remarks||'']; }),
+      empty:'No family members recorded.' });
+    if(!fam.length) flat.push([e.membershipId,rpEmpName(e),c.name||'','','','','','','','','']);
+    fam.forEach(f=>{ const age=calcAge(f.dob); flat.push([e.membershipId,rpEmpName(e),c.name||'',f.familyId||'',[f.firstName,f.middleName,f.lastName].filter(Boolean).join(' '),f.relation,f.gender,f.nationality,f.dob||'',age===null?'':age,age>=18?'Adult':'Minor']); });
+  });
+  return { title:'Family Report', subtitle: m.all? 'All members ('+emps.length+')' : rpEmpName(emps[0])+' — '+emps[0].membershipId, file:'family_report', landscape:false, sections,
+    flat:{ headers:['Member ID','Member','Company','Family ID','Family member','Relation','Gender','Nationality','Date of birth','Age','Group'], rows:flat } };
+}
+
+/* ---------- 2. Employee report: choose a company ---------- */
+function buildEmployeeReport(){
+  const cid=rpVal('rp_emp_company');
+  const cos=(cid? DB.companies.filter(c=>c.id===cid) : DB.companies.slice()).sort(rpByName);
+  if(!cos.length){ alert('There are no companies yet.'); return null; }
+  const sections=[], flat=[]; let tEmp=0,tFam=0,tAd=0,tMi=0;
+  cos.forEach(c=>{
+    const emps=companyEmployees(c.id).slice().sort((a,b)=>(a.firstName+a.lastName).localeCompare(b.firstName+b.lastName));
+    let cFam=0,cAd=0,cMi=0;
+    const rows=emps.map(e=>{
+      const fam=employeeFamily(e.id), ad=fam.filter(f=>calcAge(f.dob)>=18).length, mi=fam.length-ad; cFam+=fam.length; cAd+=ad; cMi+=mi;
+      const r=[e.membershipId, rpEmpName(e), e.gender, e.nationality, e.dob? fmtDate(e.dob):'', e.dob? String(calcAge(e.dob)):'', e.department, e.position, e.mobile, e.email, e.status, String(fam.length), String(ad), String(mi)];
+      flat.push([c.name].concat(r)); return r;
+    });
+    tEmp+=emps.length; tFam+=cFam; tAd+=cAd; tMi+=cMi;
+    sections.push({ heading:c.name,
+      lines:[['Employees',String(emps.length)],['Family members',`${cFam} total — ${cAd} adult${cAd===1?'':'s'}, ${cMi} minor${cMi===1?'':'s'}`],['Valid until',fmtDate(c.membershipExpiry)],['Status',computeStatus(c)],['Contact person',c.contactPerson],['Telephone',c.telephone]],
+      headers:['Membership ID','Name','Gender','Nationality','Date of birth','Age','Department','Position','Mobile','Email','Status','Family (total)','Adults','Minors'],
+      rows, empty:'No employees recorded for this company.' });
+  });
+  if(!cid) sections.push({ heading:'Grand total', lines:[['Companies',String(cos.length)],['Employees',String(tEmp)],['Family members',`${tFam} total — ${tAd} adults, ${tMi} minors`]] });
+  return { title:'Employee Report', subtitle: cid? cos[0].name : 'All companies', file:'employee_report', landscape:true, sections,
+    flat:{ headers:['Company','Membership ID','Name','Gender','Nationality','Date of birth','Age','Department','Position','Mobile','Email','Status','Family (total)','Adults','Minors'], rows:flat } };
+}
+
+/* ---------- 3. Payment report: date range + company history ---------- */
+function buildPaymentReport(){
+  const d=rpDates('rp_pay'); if(!d) return null;
+  const cid=rpVal('rp_pay_company');
+  const list=DB.payments.filter(p=>(!cid||p.companyId===cid) && ((!d.from&&!d.to)||rpInRange(p.date,d.from,d.to))).sort((a,b)=>a.date.localeCompare(b.date));
+  const total=list.reduce((s,p)=>s+(Number(p.amount)||0),0);
+  const rows=list.map(p=>[fmtDate(p.date), rpCompanyName(p.companyId), String(p.membershipYear||''), rpMoney(p.amount), p.method, p.invoiceNo, p.receiptNo, p.refNo||'', p.recordedBy||'', p.remarks||'']);
+  const sections=[];
+  if(cid){
+    const c=DB.companies.find(x=>x.id===cid);
+    sections.push({ heading:'Company payment history', lines:[['Company',c.name],['Membership type',c.membershipType],['Valid until',fmtDate(c.membershipExpiry)],['Status',computeStatus(c)],['Payments in this report',String(list.length)],['Total in this report',rpMoney(total)],['Total paid to date',rpMoney(totalPaid(c.id))]] });
+  }
+  sections.push({ heading: cid? '' : 'Payments', headers:['Date','Company','Year','Amount','Method','Invoice','Receipt','Reference','Recorded by','Remarks'], rows, empty:'No payments in this period.', footer:'Total: '+rpMoney(total)+'  ('+list.length+' payment'+(list.length===1?'':'s')+')' });
+  if(!cid){
+    const by={}; list.forEach(p=>{ const n=rpCompanyName(p.companyId)||'—'; by[n]=by[n]||{n:0,a:0}; by[n].n++; by[n].a+=Number(p.amount)||0; });
+    sections.push({ heading:'Total by company', headers:['Company','Payments','Amount'], rows:Object.keys(by).sort().map(k=>[k,String(by[k].n),rpMoney(by[k].a)]), empty:'No payments in this period.' });
+  }
+  return { title:'Payment Report', subtitle:(cid? rpCompanyName(cid) : 'All companies')+' · '+rpRangeText(d.from,d.to), file:'payment_report', landscape:true, sections,
+    flat:{ headers:['Date','Company','Year','Amount','Method','Invoice','Receipt','Reference','Recorded by','Remarks'], rows:list.map(p=>[p.date,rpCompanyName(p.companyId),p.membershipYear||'',Number(p.amount)||0,p.method,p.invoiceNo,p.receiptNo,p.refNo||'',p.recordedBy||'',p.remarks||'']) } };
+}
+
+/* ---------- 4. Birthday report: with ID number and who they belong to ---------- */
+function bdText(dob){ return new Date(dob+'T00:00:00').toLocaleDateString('en-GB',{day:'2-digit',month:'short'}); }
+function buildBirthdayReport(){
+  const month=Number(rpVal('rp_bd_month'))||0;
+  const people=[];
+  DB.employees.forEach(e=>{ if(e.dob) people.push({name:rpEmpName(e), type:'Member', id:e.membershipId, belongs:rpCompanyName(e.companyId), dob:e.dob}); });
+  DB.family.forEach(f=>{
+    if(!f.dob) return; const e=DB.employees.find(x=>x.id===f.employeeId)||{};
+    people.push({name:[f.firstName,f.middleName,f.lastName].filter(Boolean).join(' '), type:'Family ('+f.relation+')', id:f.familyId||f.membershipId||e.membershipId||'',
+      belongs:'Family of '+rpEmpName(e)+' ('+(e.membershipId||'')+') — '+rpCompanyName(e.companyId), dob:f.dob});
+  });
+  const list=people.filter(p=>!month || Number(p.dob.slice(5,7))===month).sort((a,b)=>a.dob.slice(5).localeCompare(b.dob.slice(5)) || a.name.localeCompare(b.name));
+  const rows=list.map(p=>[bdText(p.dob),p.name,p.type,p.id,p.belongs,fmtDate(p.dob),String(calcAge(p.dob))]);
+  const mName= month? new Date(2000,month-1,1).toLocaleDateString('en-GB',{month:'long'}) : 'All months';
+  return { title:'Birthday Report', subtitle:mName+' · '+list.length+' people', file:'birthday_report', landscape:true,
+    sections:[{ headers:['Birthday','Name','Type','ID number','Belongs to (company / member)','Date of birth','Age'], rows, empty:'No birthdays found.' }],
+    flat:{ headers:['Birthday','Name','Type','ID number','Belongs to (company / member)','Date of birth','Age'], rows } };
+}
+
+/* ---------- 5. Income report: date range ---------- */
+function buildIncomeReport(){
+  const d=rpDates('rp_inc'); if(!d) return null;
+  const list=DB.payments.filter(p=>(!d.from&&!d.to)||rpInRange(p.date,d.from,d.to));
+  const byMonth={}, byMethod={};
+  list.forEach(p=>{ const m=p.date.slice(0,7); byMonth[m]=byMonth[m]||{n:0,a:0}; byMonth[m].n++; byMonth[m].a+=Number(p.amount)||0;
+    byMethod[p.method]=byMethod[p.method]||{n:0,a:0}; byMethod[p.method].n++; byMethod[p.method].a+=Number(p.amount)||0; });
+  const total=list.reduce((s,p)=>s+(Number(p.amount)||0),0);
+  const monthRows=Object.keys(byMonth).sort().map(m=>[new Date(m+'-02').toLocaleDateString('en-GB',{month:'long',year:'numeric'}),String(byMonth[m].n),rpMoney(byMonth[m].a)]);
+  const methodRows=Object.keys(byMethod).sort().map(k=>[k,String(byMethod[k].n),rpMoney(byMethod[k].a)]);
+  return { title:'Income Report', subtitle:rpRangeText(d.from,d.to), file:'income_report', landscape:false,
+    sections:[ { heading:'Income by month', headers:['Month','Payments','Income'], rows:monthRows, empty:'No payments in this period.', footer:'Total income: '+rpMoney(total)+'  ('+list.length+' payment'+(list.length===1?'':'s')+')' },
+               { heading:'Income by payment method', headers:['Method','Payments','Income'], rows:methodRows, empty:'No payments in this period.' } ],
+    flat:{ headers:['Month','Payments','Income'], rows:Object.keys(byMonth).sort().map(m=>[m,byMonth[m].n,byMonth[m].a]) } };
+}
+
+/* ---------- 6. Renewal report: date range ---------- */
+function renewalEvents(){
+  const ev=[];
+  DB.companies.forEach(c=>{
+    const hist=c.membershipHistory||[];
+    hist.forEach(h=>ev.push({c,date:h.renewedOn,prevExpiry:h.expiry,newExpiry:addDays(h.renewedOn,365)}));
+    if(c.lastRenewedDate && !hist.some(h=>h.renewedOn===c.lastRenewedDate)) ev.push({c,date:c.lastRenewedDate,prevExpiry:'',newExpiry:c.membershipExpiry});
+  });
+  return ev;
+}
+function buildRenewalReport(){
+  const d=rpDates('rp_ren'); if(!d) return null;
+  const cid=rpVal('rp_ren_company');
+  const list=renewalEvents().filter(e=>(!cid||e.c.id===cid) && ((!d.from&&!d.to)||rpInRange(e.date,d.from,d.to))).sort((a,b)=>a.date.localeCompare(b.date));
+  const rows=list.map(e=>{ const p=DB.payments.find(x=>x.companyId===e.c.id && x.date===e.date);
+    return [e.c.name, fmtDate(e.date), e.prevExpiry? fmtDate(e.prevExpiry):'—', fmtDate(e.newExpiry), p? rpMoney(p.amount):'—', p? p.invoiceNo:'', p? p.method:'', computeStatus(e.c)]; });
+  const paid=list.reduce((s,e)=>{ const p=DB.payments.find(x=>x.companyId===e.c.id && x.date===e.date); return s+(p? Number(p.amount)||0 : 0); },0);
+  return { title:'Renewal Report', subtitle:(cid? rpCompanyName(cid) : 'All companies')+' · '+rpRangeText(d.from,d.to), file:'renewal_report', landscape:true,
+    sections:[{ headers:['Company','Renewed on','Previous expiry','Valid until','Amount paid','Invoice','Method','Current status'], rows, empty:'No renewals in this period.', footer:list.length+' renewal'+(list.length===1?'':'s')+' · Amount paid: '+rpMoney(paid) }],
+    flat:{ headers:['Company','Renewed on','Previous expiry','Valid until','Amount paid','Invoice','Method','Current status'], rows:list.map(e=>{ const p=DB.payments.find(x=>x.companyId===e.c.id && x.date===e.date); return [e.c.name,e.date,e.prevExpiry||'',e.newExpiry,p?Number(p.amount)||0:'',p?p.invoiceNo:'',p?p.method:'',computeStatus(e.c)]; }) } };
+}
+
+/* ---------- 7. Flight report: date range, company or member history ---------- */
+function buildFlightReportDoc(){
+  const d=rpDates('rp_fl'); if(!d) return null;
+  const cid=rpVal('rp_fl_company'), st=rpVal('rp_fl_status');
+  const m=rpResolveMember('rp_fl_member'); if(!m) return null;
+  let list=DB.flights.filter(f=>{
+    if(cid && f.companyId!==cid) return false;
+    if(m.emp && f.employeeId!==m.emp.id) return false;
+    if(st && f.status!==st) return false;
+    if(d.from||d.to){ if(!(rpInRange(f.departureDate,d.from,d.to)||rpInRange(f.arrivalDate,d.from,d.to))) return false; }
+    return true;
+  }).sort((a,b)=>flightSortKey(a).localeCompare(flightSortKey(b)));
+  const rows=list.map(f=>[f.ref, flightCompanyName(f), flightMemberText(f), f.travelerDescription||'', f.departureDate? fmtDate(f.departureDate)+(f.departureTime?' '+f.departureTime:''):'', f.departureFlightNo||'',
+    f.arrivalDate? fmtDate(f.arrivalDate)+(f.arrivalTime?' '+f.arrivalTime:''):'', f.arrivalFlightNo||'', String(f.membersCount||0), String(f.nonMembersCount||0),
+    [f.companionName,f.companionPurpose].filter(Boolean).join(' — '), (Number(f.chargeTotal)||0)? rpMoney(f.chargeTotal):'—', f.status, [f.processingDate? fmtDate(f.processingDate):'',f.processedBy].filter(Boolean).join(' ')]);
+  const tot=flightTotals(list);
+  const sections=[];
+  if(cid||m.emp){
+    const c=cid? DB.companies.find(x=>x.id===cid) : DB.companies.find(x=>x.id===m.emp.companyId);
+    sections.push({ heading: m.emp? 'Member travel history' : 'Company travel history',
+      lines:[['Company',c? c.name:''],['Member',m.emp? m.emp.firstName+' '+m.emp.lastName+' ('+m.emp.membershipId+')':''],['Flight records',String(list.length)],['Travelers',`${list.reduce((s,f)=>s+(Number(f.membersCount)||0),0)} members, ${list.reduce((s,f)=>s+(Number(f.nonMembersCount)||0),0)} non-members`],['Total charges',rpMoney(tot.total)]] });
+  }
+  sections.push({ headers:['Ref','Company','Member','Traveler','Departure','Flight','Arrival','Flight','Mem.','Non-mem.','Companion / family','Charge','Status','Processed'], rows, empty:'No flight records found.',
+    footer:'Total charges ('+tot.parts.map(p=>p.name).join(' + ')+'): '+rpMoney(tot.total)+' — '+tot.parts.map(p=>p.name+' '+rpMoney(p.amount)).join(' · ')+(tot.excluded.length? ' ('+tot.excluded.join(', ')+' not counted)':'') });
+  const bits=[cid? rpCompanyName(cid):'All companies']; if(m.emp) bits.push(m.emp.firstName+' '+m.emp.lastName); if(st) bits.push(st); bits.push(rpRangeText(d.from,d.to));
+  return { title:'Flight Report', subtitle:bits.join(' · '), file:'flight_report', landscape:true, sections,
+    flat:{ headers:['Ref','Company','Member','Traveler','Departure','Departure flight','Arrival','Arrival flight','Members','Non-members','Companion / family','Charge per non-member per flight','Flights charged','Total charge','Status','Processing date','Processed by'],
+      rows:list.map(f=>[f.ref,flightCompanyName(f),flightMemberText(f),f.travelerDescription||'',((f.departureDate||'')+' '+(f.departureTime||'')).trim(),f.departureFlightNo||'',((f.arrivalDate||'')+' '+(f.arrivalTime||'')).trim(),f.arrivalFlightNo||'',f.membersCount||0,f.nonMembersCount||0,[f.companionName,f.companionPurpose].filter(Boolean).join(' — '),f.chargeRate||0,f.flightsCount||0,f.chargeTotal||0,f.status,f.processingDate||'',f.processedBy||'']) } };
+}
+
+/* ---------- 8. Company directory ---------- */
+function buildDirectoryReport(){
+  const st=rpVal('rp_dir_status');
+  const list=DB.companies.filter(c=>!st||computeStatus(c)===st).sort(rpByName);
+  const rows=list.map(c=>[c.name, [c.signatoryName,c.signatoryPosition].filter(Boolean).join(' — '), [c.telephone,c.mobile].filter(Boolean).join(' / '), c.email||'', rpMoney(totalPaid(c.id)), fmtDate(c.membershipExpiry), computeStatus(c)]);
+  const paid=list.reduce((s,c)=>s+totalPaid(c.id),0);
+  return { title:'Company Directory', subtitle:(st||'All statuses')+' · '+list.length+' compan'+(list.length===1?'y':'ies'), file:'company_directory', landscape:true,
+    sections:[{ headers:['Company Name','Signee Person','Contact No.','Email','Paid Amount','Expiry Date','Status'], rows, empty:'No companies found.', footer:'Total paid: '+rpMoney(paid) }],
+    flat:{ headers:['Company Name','Signee Person','Contact No.','Email','Paid Amount','Expiry Date','Status'], rows:list.map(c=>[c.name,[c.signatoryName,c.signatoryPosition].filter(Boolean).join(' — '),[c.telephone,c.mobile].filter(Boolean).join(' / '),c.email||'',totalPaid(c.id),c.membershipExpiry||'',computeStatus(c)]) } };
+}
+
+const RP_BUILDERS={ family:buildFamilyReport, employee:buildEmployeeReport, payment:buildPaymentReport, birthday:buildBirthdayReport, income:buildIncomeReport, renewal:buildRenewalReport, flight:buildFlightReportDoc, directory:buildDirectoryReport };
+
+/* ---------- the Reports page ---------- */
+function rpCard(id,title,desc,controls){
+  return `<div class="surface bg-white border border-[#E1E8F0] rounded-2xl p-5 shadow-card flex flex-col">
+    <div class="font-display font-bold">${title}</div><div class="text-xs text-muted mt-1 mb-3">${desc}</div>
+    <div class="space-y-3 flex-1">${controls||''}</div>
+    <div class="flex gap-2 mt-4"><button class="btn btn-primary flex-1 justify-center text-sm" onclick="runReport('${id}','print')">🖨️ Print / PDF</button><button class="btn btn-outline text-sm" onclick="runReport('${id}','excel')">Excel</button></div></div>`;
+}
+function rpLabel(t){ return `<label class="text-xs font-semibold text-muted block mb-1">${t}</label>`; }
+function rpCompanySelect(id){ return `${rpLabel('Company')}<select id="${id}" class="w-full border rounded-lg px-3 py-2.5"><option value="">All companies</option>${DB.companies.slice().sort(rpByName).map(c=>`<option value="${c.id}">${esc(c.name)}</option>`).join('')}</select>`; }
+function rpMemberInput(id,label){ return `${rpLabel(label)}<input id="${id}" list="dl_members" autocomplete="off" placeholder="Type a name or ID — empty = all members" class="w-full border rounded-lg px-3 py-2.5">`; }
+function rpDateRange(prefix){
+  return `${rpLabel('Date range')}<div class="grid grid-cols-2 gap-2"><input id="${prefix}_from" type="date" class="border rounded-lg px-3 py-2"><input id="${prefix}_to" type="date" class="border rounded-lg px-3 py-2"></div>
+    <div class="flex flex-wrap gap-1 mt-1">${[['month','This month'],['lastmonth','Last month'],['year','This year'],['lastyear','Last year'],['all','All dates']].map(([k,t])=>`<button type="button" class="text-[11px] px-2 py-1 rounded-md bg-[#EAF2FC] dark:bg-[#0F2440] text-brand-500 font-semibold" onclick="rpPreset('${prefix}','${k}')">${t}</button>`).join('')}</div>`;
+}
+function renderReports(){
+  const app=document.getElementById('app');
+  const months=['January','February','March','April','May','June','July','August','September','October','November','December'];
+  app.innerHTML = pageHeader('Reports','Choose what to include, then print (or save as PDF) or export to Excel') +
+  `<datalist id="dl_members">${DB.employees.map(e=>`<option value="${esc(rpMemberLabel(e))}"></option>`).join('')}</datalist>
+  <div class="grid sm:grid-cols-2 xl:grid-cols-3 gap-4 mb-8">
+    ${rpCard('directory','Company Directory','Company, signee, contact, email, paid amount, expiry and status', `${rpLabel('Status')}<select id="rp_dir_status" class="w-full border rounded-lg px-3 py-2.5"><option value="">All statuses</option>${['New Member','Active','Renewed','Expiring Soon','Expired','Cancelled','Suspended'].map(s=>`<option>${s}</option>`).join('')}</select>`)}
+    ${rpCard('employee','Employee Report','All employees of a company with their details and the total of their families', rpCompanySelect('rp_emp_company'))}
+    ${rpCard('family','Family Report','A member’s full details together with all of their family members', rpMemberInput('rp_family_member','Member'))}
+    ${rpCard('payment','Payment Report','Payments in a date range, or the full payment history of one company', rpCompanySelect('rp_pay_company')+rpDateRange('rp_pay'))}
+    ${rpCard('income','Income Report','Income by month and by payment method for a date range', rpDateRange('rp_inc'))}
+    ${rpCard('renewal','Renewal Report','Companies renewed in a date range, with the amount paid', rpCompanySelect('rp_ren_company')+rpDateRange('rp_ren'))}
+    ${rpCard('birthday','Birthday Report','Members and family with ID number and who they belong to', `${rpLabel('Month')}<select id="rp_bd_month" class="w-full border rounded-lg px-3 py-2.5"><option value="">All months</option>${months.map((m,i)=>`<option value="${i+1}">${m}</option>`).join('')}</select>`)}
+    ${rpCard('flight','Flight Report','Travel records for a date range — by company or by member, with charges', rpCompanySelect('rp_fl_company')+rpMemberInput('rp_fl_member','Member')+`${rpLabel('Status')}<select id="rp_fl_status" class="w-full border rounded-lg px-3 py-2.5"><option value="">All statuses</option>${flightStatusNames().map(s=>`<option>${esc(s)}</option>`).join('')}</select>`+rpDateRange('rp_fl'))}
+    <div class="surface bg-white border border-[#E1E8F0] rounded-2xl p-5 shadow-card flex flex-col"><div class="font-display font-bold">Expiry Report</div><div class="text-xs text-muted mt-1 mb-3 flex-1">Companies expiring within 60 days or already expired</div><button class="btn btn-outline text-sm w-full justify-center" onclick="printExpiryReport()">🖨️ Print / PDF</button></div>
+    <div class="surface bg-white border border-[#E1E8F0] rounded-2xl p-5 shadow-card flex flex-col"><div class="font-display font-bold">Cancelled Membership Report</div><div class="text-xs text-muted mt-1 mb-3 flex-1">All cancelled and suspended companies</div><button class="btn btn-outline text-sm w-full justify-center" onclick="printCancelledReport()">🖨️ Print / PDF</button></div>
+  </div>
+  <div class="mb-3"><h3 class="font-display font-bold">Per-Company Documents</h3><p class="text-muted text-sm">Open any company to print its Profile or Membership Certificate, or open any employee to print their Membership Card.</p></div>`;
+}
+
 /* ============================= CLOUD (FIREBASE) LAYER ============================= */
 let fs=null, auth=null;
 window.FB_READY=false; window.__ME=null; window.__BUSY=false;
