@@ -144,7 +144,7 @@ window.LIBS.firebase = (function(){
       <p id="authSub" class="text-brand-100 text-sm mt-1"></p>
     </div>
     <div id="authPanel" class="bg-white rounded-2xl shadow-card p-6"></div>
-    <p class="text-center text-[11px] text-brand-100 mt-4">Cloud build 2026-12-28-c3 · Firebase</p>
+    <p class="text-center text-[11px] text-brand-100 mt-4">Cloud build 2026-12-30-c4 · Firebase</p>
   </div>
 </div>
 
@@ -328,6 +328,7 @@ function totalPaid(cid){ return companyPayments(cid).reduce((s,p)=>s+Number(p.am
 const ROUTES=[
   {hash:'#dashboard', label:'Dashboard', icon:'📊'},
   {hash:'#companies', label:'Companies', icon:'🏢'},
+  {hash:'#private', label:'Private Members', icon:'🧍'},
   {hash:'#employees', label:'Employees', icon:'👥'},
   {hash:'#family', label:'Family Members', icon:'👨‍👩‍👧'},
   {hash:'#payments', label:'Payments', icon:'💳'},
@@ -358,6 +359,7 @@ function route(){
   switch(hash){
     case '': case '#dashboard': return renderDashboard();
     case '#companies': return renderCompaniesList();
+    case '#private': return renderPrivateList();
     case '#companyDetail': return renderCompanyDetail(params.get('id'));
     case '#employees': return renderEmployeesList();
     case '#employeeDetail': return renderEmployeeDetail(params.get('id'));
@@ -429,12 +431,13 @@ function selectHtml(id,options,val){ return `<select id="${id}" class="w-full bo
 /* ============================= DASHBOARD ============================= */
 function renderDashboard(){
   const app=document.getElementById('app');
-  const companies=DB.companies;
+  const allMemberships=DB.companies, companies=DB.companies.filter(c=>!isPrivate(c)), corpIds=new Set(companies.map(c=>c.id));
+  const corpEmpIds=new Set(DB.employees.filter(e=>corpIds.has(e.companyId)).map(e=>e.id)), corpFamily=DB.family.filter(f=>corpEmpIds.has(f.employeeId));
   const statuses=companies.map(computeStatus);
   const count=s=>statuses.filter(x=>x===s).length;
-  const totalEmployees=DB.employees.length;
-  const totalFamily=DB.family.length;
-  const adults=DB.family.filter(f=>calcAge(f.dob)>=18).length;
+  const totalEmployees=corpEmpIds.size;
+  const totalFamily=corpFamily.length;
+  const adults=corpFamily.filter(f=>calcAge(f.dob)>=18).length;
   const minors=totalFamily-adults;
   const mm=todayStr().slice(0,7);
   const newThisMonth=companies.filter(c=> (c.dateJoined||'').slice(0,7)===mm).length;
@@ -474,6 +477,7 @@ function renderDashboard(){
     </div>`).join('')}
   </div>
 
+  ${privateDashboardCards()}
   <div class="grid lg:grid-cols-3 gap-5 mb-6">
     ${card(`<div class="p-5"><h3 class="font-display font-bold mb-4">Membership Status</h3><canvas id="chartStatus" height="220"></canvas></div>`)}
     ${card(`<div class="p-5"><h3 class="font-display font-bold mb-4">Monthly Income (Last 6 Months)</h3><canvas id="chartIncome" height="220"></canvas></div>`,'lg:col-span-2')}
@@ -488,9 +492,9 @@ function renderDashboard(){
     ${card(`<div class="p-5"><div class="flex items-center justify-between mb-3"><h3 class="font-display font-bold">Newest Companies</h3><a href="#companies" class="text-xs font-semibold text-brand-500">View all</a></div>
       ${companies.slice().sort((a,b)=>b.dateJoined.localeCompare(a.dateJoined)).slice(0,5).map(c=>rowMini(c.name, fmtDate(c.dateJoined), computeStatus(c))).join('') || emptyState('No companies yet')}</div>`)}
     ${card(`<div class="p-5"><div class="flex items-center justify-between mb-3"><h3 class="font-display font-bold">Recent Renewals</h3><a href="#renewals" class="text-xs font-semibold text-brand-500">View all</a></div>
-      ${companies.filter(c=>c.lastRenewedDate).sort((a,b)=>b.lastRenewedDate.localeCompare(a.lastRenewedDate)).slice(0,5).map(c=>rowMini(c.name, fmtDate(c.lastRenewedDate), 'Renewed')).join('') || emptyState('No renewals yet')}</div>`)}
+      ${allMemberships.filter(c=>c.lastRenewedDate).sort((a,b)=>b.lastRenewedDate.localeCompare(a.lastRenewedDate)).slice(0,5).map(c=>rowMini(c.name, fmtDate(c.lastRenewedDate), 'Renewed')).join('') || emptyState('No renewals yet')}</div>`)}
     ${card(`<div class="p-5"><div class="flex items-center justify-between mb-3"><h3 class="font-display font-bold">Upcoming Expirations</h3><a href="#reports" class="text-xs font-semibold text-brand-500">Report</a></div>
-      ${companies.filter(c=>{const d=daysBetween(todayStr(),c.membershipExpiry); return d>=0 && d<=60;}).sort((a,b)=>a.membershipExpiry.localeCompare(b.membershipExpiry)).slice(0,5).map(c=>rowMini(c.name, fmtDate(c.membershipExpiry)+' · '+daysBetween(todayStr(),c.membershipExpiry)+'d', computeStatus(c))).join('') || emptyState('Nothing expiring soon','✅')}</div>`)}
+      ${allMemberships.filter(c=>{const d=daysBetween(todayStr(),c.membershipExpiry); return d>=0 && d<=60;}).sort((a,b)=>a.membershipExpiry.localeCompare(b.membershipExpiry)).slice(0,5).map(c=>rowMini(c.name, fmtDate(c.membershipExpiry)+' · '+daysBetween(todayStr(),c.membershipExpiry)+'d', computeStatus(c))).join('') || emptyState('Nothing expiring soon','✅')}</div>`)}
   </div>
   ${dashboardFlightCards()}`;
 
@@ -541,13 +545,13 @@ function renderAlertsPanel(){
 /* ============================= COMPANIES ============================= */
 function renderCompaniesList(){
   const app=document.getElementById('app');
-  app.innerHTML = pageHeader('Companies', `${DB.companies.length} companies on file`,
+  app.innerHTML = pageHeader('Companies', `${DB.companies.filter(c=>!isPrivate(c)).length} companies on file`,
     (can('add')?`<button class="btn btn-primary" onclick="openCompanyForm()">+ Add Company</button>`:'')+
     `<button class="btn btn-outline" onclick="exportTable('companies')">⭳ Export</button>`) +
     `<div class="grid sm:grid-cols-4 gap-3 mb-4">
       <input id="fCoSearch" oninput="renderCompaniesTable()" placeholder="Search companies…" class="border rounded-lg px-3 py-2.5 sm:col-span-2">
       <select id="fCoStatus" onchange="renderCompaniesTable()" class="border rounded-lg px-3 py-2.5">${['All Status','New Member','Active','Renewed','Expiring Soon','Expired','Cancelled','Suspended'].map(s=>`<option>${s}</option>`).join('')}</select>
-      <select id="fCoIndustry" onchange="renderCompaniesTable()" class="border rounded-lg px-3 py-2.5"><option>All Industries</option>${[...new Set(DB.companies.map(c=>c.industry))].map(s=>`<option>${s}</option>`).join('')}</select>
+      <select id="fCoIndustry" onchange="renderCompaniesTable()" class="border rounded-lg px-3 py-2.5"><option>All Industries</option>${[...new Set(DB.companies.filter(c=>!isPrivate(c)).map(c=>c.industry))].map(s=>`<option>${s}</option>`).join('')}</select>
     </div>
     <div id="companiesTableWrap"></div>`;
   renderCompaniesTable();
@@ -556,7 +560,7 @@ function renderCompaniesTable(){
   const q=(document.getElementById('fCoSearch')?.value||'').toLowerCase();
   const st=document.getElementById('fCoStatus')?.value||'All Status';
   const ind=document.getElementById('fCoIndustry')?.value||'All Industries';
-  let list=DB.companies.filter(c=> (c.name+c.crNumber+c.contactPerson+c.signatoryName).toLowerCase().includes(q));
+  let list=DB.companies.filter(c=> !isPrivate(c) && (c.name+c.crNumber+c.contactPerson+c.signatoryName).toLowerCase().includes(q));
   if(st!=='All Status') list=list.filter(c=>computeStatus(c)===st);
   if(ind!=='All Industries') list=list.filter(c=>c.industry===ind);
   const html = list.length? `<div class="overflow-x-auto">${card(`<table class="w-full"><thead><tr><th>Company</th><th>Industry</th><th>Employees</th><th>Expiry</th><th>Status</th><th>Total Paid</th><th></th></tr></thead><tbody class="divide-y divide-[#EEF3F9]">
@@ -626,7 +630,7 @@ function setManualStatus(id, status){
 function deleteCompany(id){
   if(!can('delete')){ alert('Only Administrators and Supervisors can delete records.'); return; }
   const c=DB.companies.find(x=>x.id===id);
-  if(!confirm(`Delete "${c.name}" and all its employees, family members, flight records and payment history? This cannot be undone.`)) return;
+  if(!confirm(`Delete "${c.name}" and all ${isPrivate(c)?'their':'its employees,'} family members, flight records and payment history? This cannot be undone.`)) return;
   const empIds=companyEmployees(id).map(e=>e.id);
   empIds.forEach(eid=>{ deletePhotoFor('emp',eid); employeeFamily(eid).forEach(f=>deletePhotoFor('fam',f.id)); });
   DB.family=DB.family.filter(f=>!empIds.includes(f.employeeId));
@@ -634,13 +638,14 @@ function deleteCompany(id){
   DB.payments=DB.payments.filter(p=>p.companyId!==id);
   DB.flights=(DB.flights||[]).filter(f=>f.companyId!==id);
   DB.companies=DB.companies.filter(c2=>c2.id!==id);
-  saveDB(); logAction(`Deleted company "${c.name}"`); location.hash='#companies';
+  saveDB(); logAction(`Deleted ${isPrivate(c)?'private member':'company'} "${c.name}"`); location.hash=isPrivate(c)?'#private':'#companies';
 }
 
 function renderCompanyDetail(id){
   const c=DB.companies.find(x=>x.id===id);
   const app=document.getElementById('app');
   if(!c){ app.innerHTML=emptyState('Company not found'); return; }
+  if(isPrivate(c)){ renderPrivateDetail(id); return; }
   const status=computeStatus(c);
   const emps=companyEmployees(id); const pays=companyPayments(id);
   const daysLeft=daysBetween(todayStr(), c.membershipExpiry);
@@ -700,6 +705,7 @@ function renderCoTab(tab){
     (pays.length? card(`<table class="w-full"><thead><tr><th>Date</th><th>Year</th><th>Amount</th><th>Method</th><th>Invoice</th><th>Receipt</th><th>Recorded By</th></tr></thead><tbody class="divide-y divide-[#EEF3F9]">
       ${pays.map(p=>`<tr><td>${fmtDate(p.date)}</td><td>${p.membershipYear}</td><td class="font-semibold">${fmtMoney(p.amount)}</td><td>${esc(p.method)}</td><td class="font-mono text-xs">${esc(p.invoiceNo)}</td><td class="font-mono text-xs">${esc(p.receiptNo)}</td><td>${esc(p.recordedBy)}</td></tr>`).join('')}</tbody></table>`) : card(emptyState('No payments recorded yet','💳')));
   } else if(tab==='Family'){
+    if(isPrivate(c)){ wrap.innerHTML=privateFamilyTab(c); return; }
     const emps=companyEmployees(id); const fam=DB.family.filter(f=>emps.some(e=>e.id===f.employeeId));
     wrap.innerHTML = fam.length? card(`<table class="w-full"><thead><tr><th>Family ID</th><th>Name</th><th>Relation</th><th>Of Employee</th><th>Age</th><th>Type</th></tr></thead><tbody class="divide-y divide-[#EEF3F9]">
       ${fam.map(f=>{ const emp=emps.find(e=>e.id===f.employeeId); const age=calcAge(f.dob); return `<tr><td class="font-mono text-xs font-semibold">${esc(f.familyId||f.membershipId||emp?.membershipId||'—')}</td><td>${esc(f.firstName+' '+f.lastName)}</td><td>${esc(f.relation)}</td><td>${esc(emp?emp.firstName+' '+emp.lastName:'—')}</td><td>${age??'—'}</td><td><span class="status-pill ${age>=18?'badge-active':'badge-new'}">${age>=18?'Adult':'Minor'}</span></td></tr>`; }).join('')}</tbody></table>`) : card(emptyState('No family members recorded','👨‍👩‍👧'));
@@ -723,7 +729,7 @@ function renderCoTab(tab){
 /* ============================= RENEWALS / PAYMENTS ============================= */
 function openRenewForm(companyId){
   const c=DB.companies.find(x=>x.id===companyId);
-  const amt = c.membershipType==='Premium'?8500:4500;
+  const amt = isPrivate(c)? privateFee() : (c.membershipType==='Premium'?8500:4500);
   const body=`<div class="grid sm:grid-cols-2 gap-4">
     <div class="sm:col-span-2 bg-[#EAF2FC] dark:bg-[#0F2440] rounded-lg p-3 text-sm">New membership period: <b>${fmtDate(todayStr())}</b> → <b>${fmtDate(addDays(todayStr(),365))}</b> (365 days)</div>
     ${field('Amount Paid*', inputNumber('rf_amount', amt), true)}
@@ -754,11 +760,11 @@ function renderRenewals(){
   app.innerHTML = pageHeader('Renewals','Manage upcoming renewals and view recent renewal activity') +
   `<div class="grid lg:grid-cols-2 gap-5">
     ${card(`<div class="p-5"><h3 class="font-display font-bold mb-3">Due for Renewal (≤60 days)</h3>${upcoming.length? upcoming.map(c=>`<div class="flex items-center justify-between py-2.5 border-b border-[#EEF3F9] dark:border-[#1E3050] last:border-0">
-      <div><div class="font-semibold text-sm">${esc(c.name)}</div><div class="text-xs text-muted">Expires ${fmtDate(c.membershipExpiry)} · ${daysBetween(todayStr(),c.membershipExpiry)} days</div></div>
+      <div><div class="font-semibold text-sm">${esc(coLabel(c))}</div><div class="text-xs text-muted">Expires ${fmtDate(c.membershipExpiry)} · ${daysBetween(todayStr(),c.membershipExpiry)} days</div></div>
       ${can('edit')?`<button class="btn btn-primary text-xs !px-3 !py-1.5" onclick="openRenewForm('${c.id}')">Renew</button>`:`<span class="status-pill ${statusBadgeClass(computeStatus(c))}">${computeStatus(c)}</span>`}
     </div>`).join('') : emptyState('Nothing due for renewal','✅')}</div>`)}
     ${card(`<div class="p-5"><h3 class="font-display font-bold mb-3">Recently Renewed</h3>${recent.length? recent.slice(0,15).map(c=>`<div class="flex items-center justify-between py-2.5 border-b border-[#EEF3F9] dark:border-[#1E3050] last:border-0">
-      <div><div class="font-semibold text-sm">${esc(c.name)}</div><div class="text-xs text-muted">Renewed ${fmtDate(c.lastRenewedDate)} · new expiry ${fmtDate(c.membershipExpiry)}</div></div>
+      <div><div class="font-semibold text-sm">${esc(coLabel(c))}</div><div class="text-xs text-muted">Renewed ${fmtDate(c.lastRenewedDate)} · new expiry ${fmtDate(c.membershipExpiry)}</div></div>
       <span class="status-pill badge-renewed">Renewed</span></div>`).join('') : emptyState('No renewals yet')}</div>`)}
   </div>`;
 }
@@ -786,7 +792,7 @@ function renderPaymentsTable(){
 function openPaymentForm(id, companyId){
   const body=`<div class="grid sm:grid-cols-2 gap-4">
     ${field('Payment Date*', inputDate('pf_date', todayStr()), true)}
-    ${field('Amount Paid*', inputNumber('pf_amount', 4500), true)}
+    ${field('Amount Paid*', inputNumber('pf_amount', (isPrivate(DB.companies.find(c=>c.id===companyId))? privateFee() : 4500)), true)}
     ${field('Payment Method', selectHtml('pf_method',['Cash','Credit Card','Bank Transfer','Cheque','Online'],'Cash'), true)}
     ${field('Membership Year', inputNumber('pf_year', new Date().getFullYear()), true)}
     ${field('Invoice Number*', inputText('pf_inv','INV-'+Math.floor(10000+Math.random()*89999)), true)}
@@ -832,7 +838,7 @@ function renderEmployeesTable(){
 function openEmployeeForm(id, forcedCompanyId){
   const e=id? DB.employees.find(x=>x.id===id): null;
   const body=`<div class="grid sm:grid-cols-2 gap-4">
-    ${!forcedCompanyId && !e ? field('Company*', selectHtml('ef_company', DB.companies.map(c=>c.name), ''), false):''}
+    ${!forcedCompanyId && !e ? field('Company*', selectHtml('ef_company', DB.companies.filter(c=>!isPrivate(c)).map(c=>c.name), ''), false):''}
     ${field('First Name*', inputText('ef_first', e?.firstName), true)}
     ${field('Middle Name', inputText('ef_middle', e?.middleName), true)}
     ${field('Last Name*', inputText('ef_last', e?.lastName), true)}
@@ -874,6 +880,7 @@ function saveEmployee(id, forcedCompanyId){
 function deleteEmployee(id){
   if(!can('delete')){ alert('Only Administrators and Supervisors can delete records.'); return; }
   const e=DB.employees.find(x=>x.id===id);
+  if(isPrivate(DB.companies.find(c=>c.id===e.companyId))){ alert('This is a private member. To remove them, delete the private member from the Private Members page.'); return; }
   if(!confirm(`Delete ${e.firstName} ${e.lastName} and all their family member records?`)) return;
   deletePhotoFor('emp',id); employeeFamily(id).forEach(f=>deletePhotoFor('fam',f.id));
   DB.family=DB.family.filter(f=>f.employeeId!==id);
@@ -962,14 +969,14 @@ function saveFamily(id, employeeId){
   else { const emp=DB.employees.find(x=>x.id===employeeId); const seq=DB.family.filter(x=>x.employeeId===employeeId).length+1; const nf={ id:uid('fam'), employeeId, membershipId: emp?.membershipId||'', familyId: (emp?.membershipId||'')+'-F'+seq, photo:'', ...data }; DB.family.push(nf); applyPhotoDraft(nf,'fam'); logAction('Added new family member'); }
   saveDB(); closeModal();
   const eid=employeeId || DB.family.find(x=>x.id===id)?.employeeId;
-  if(location.hash.startsWith('#employeeDetail')) renderEmployeeDetail(eid); else renderFamilyList();
+  if(location.hash.startsWith('#employeeDetail')) renderEmployeeDetail(eid); else if(location.hash.startsWith('#companyDetail')) route(); else renderFamilyList();
 }
 function deleteFamily(id){
   if(!can('delete')){ alert('Only Administrators and Supervisors can delete records.'); return; }
   const f=DB.family.find(x=>x.id===id); if(!confirm('Delete this family member?')) return;
   deletePhotoFor('fam',id);
   DB.family=DB.family.filter(x=>x.id!==id); saveDB(); logAction('Deleted family member record');
-  renderEmployeeDetail(f.employeeId);
+  if(location.hash.startsWith('#companyDetail')) route(); else renderEmployeeDetail(f.employeeId);
 }
 
 /* ============================= SEARCH ============================= */
@@ -1064,7 +1071,8 @@ function showFamilyQR(famId){
 /* ============================= EXPORT ============================= */
 function exportTable(type){
   let rows=[], filename=type;
-  if(type==='companies') rows=DB.companies.map(c=>({ CompanyID:c.companyId, Name:c.name, CR:c.crNumber, Industry:c.industry, Telephone:c.telephone, Email:c.email, Status:computeStatus(c), Expiry:c.membershipExpiry, TotalPaid:totalPaid(c.id) }));
+  if(type==='private') rows=DB.companies.filter(isPrivate).map(c=>{ const e=privateEmployee(c)||{}; return { MembershipID:e.membershipId, Name:c.name, Nationality:c.nationality, DateOfBirth:e.dob, Mobile:c.mobile, Email:c.email, FamilyMembers:e.id?employeeFamily(e.id).length:0, Status:computeStatus(c), ValidUntil:c.membershipExpiry, TotalPaid:totalPaid(c.id) }; });
+  if(type==='companies') rows=DB.companies.filter(c=>!isPrivate(c)).map(c=>({ CompanyID:c.companyId, Name:c.name, CR:c.crNumber, Industry:c.industry, Telephone:c.telephone, Email:c.email, Status:computeStatus(c), Expiry:c.membershipExpiry, TotalPaid:totalPaid(c.id) }));
   if(type==='employees') rows=DB.employees.map(e=>({ MembershipID:e.membershipId, Name:e.firstName+' '+e.lastName, Company:DB.companies.find(c=>c.id===e.companyId)?.name, Department:e.department, Nationality:e.nationality, Age:calcAge(e.dob) }));
   if(type==='family') rows=DB.family.map(f=>({ FamilyID:f.familyId||f.membershipId||DB.employees.find(e=>e.id===f.employeeId)?.membershipId, SharedBaseID:f.membershipId||DB.employees.find(e=>e.id===f.employeeId)?.membershipId, Name:f.firstName+' '+f.lastName, Relation:f.relation, Employee:DB.employees.find(e=>e.id===f.employeeId)?.firstName+' '+DB.employees.find(e=>e.id===f.employeeId)?.lastName, Age:calcAge(f.dob), Type:calcAge(f.dob)>=18?'Adult':'Minor' }));
   if(type==='flights') rows=DB.flights.map(f=>({ Ref:f.ref, Company:flightCompanyName(f), Member:flightMemberText(f), 'Traveler description':f.travelerDescription, 'Members':f.membersCount, 'Non-members':f.nonMembersCount, 'Companion / family':f.companionName, 'Companion / family purpose':f.companionPurpose, 'Charge per non-member per flight':f.chargeRate, 'Flights charged':f.flightsCount, 'Total charge':f.chargeTotal, 'Departure date':f.departureDate, 'Departure time':f.departureTime, 'Departure flight no.':f.departureFlightNo, 'Arrival date':f.arrivalDate, 'Arrival time':f.arrivalTime, 'Arrival flight no.':f.arrivalFlightNo, 'Processing date':f.processingDate, 'Processed by':f.processedBy, Status:f.status, Remarks:f.remarks }));
@@ -1083,16 +1091,16 @@ function renderSettings(){
   app.innerHTML = pageHeader('Settings', 'Account, appearance and system information') +
   `<div class="grid lg:grid-cols-2 gap-5">
     ${can('manageUsers')?cloudCard():''}
-    ${can('configure')?orgSetupCard()+idNumberingCard()+flightChargeCard():''}
+    ${can('configure')?orgSetupCard()+idNumberingCard()+flightChargeCard()+privateSettingsCard():''}
     ${card(`<div class="p-5"><h3 class="font-display font-bold mb-3">Your Account</h3>${infoRow('Name', u.name)}${infoRow('Username', u.username)}${infoRow('Role', u.role)}</div>`)}
     ${card(`<div class="p-5"><h3 class="font-display font-bold mb-3">Appearance</h3><div class="flex items-center justify-between"><span class="text-sm">Dark mode</span><button class="btn btn-outline" onclick="toggleTheme()">Toggle Theme</button></div></div>`)}
-    ${card(`<div class="p-5"><h3 class="font-display font-bold mb-3">System Summary</h3>${infoRow('Companies', DB.companies.length)}${infoRow('Employees', DB.employees.length)}${infoRow('Family Members', DB.family.length)}${infoRow('Payments Recorded', DB.payments.length)}${infoRow('Next Membership Sequence', formatMembershipId((DB.settings.membershipSeq||0)+1))}${infoRow('App Build', '2026-12-28-cloud3')}</div>`)}
+    ${card(`<div class="p-5"><h3 class="font-display font-bold mb-3">System Summary</h3>${infoRow('Companies', DB.companies.filter(c=>!isPrivate(c)).length)}${infoRow('Private members', DB.companies.filter(isPrivate).length)}${infoRow('Employees', DB.employees.length)}${infoRow('Family Members', DB.family.length)}${infoRow('Payments Recorded', DB.payments.length)}${infoRow('Next Membership Sequence', formatMembershipId((DB.settings.membershipSeq||0)+1))}${infoRow('App Build', '2026-12-30-cloud4')}</div>`)}
     ${card(`<div class="p-5"><h3 class="font-display font-bold mb-3">Data & Backup</h3><p class="text-xs text-muted mb-3">Every change is saved automatically to your Firebase cloud database and shared with all staff at once. Download a backup file now and then as an extra safety copy.</p>
       <div class="flex gap-2 flex-wrap"><button class="btn btn-outline" onclick="downloadBackup()">⭳ Download Backup (.json)</button><label class="btn btn-outline cursor-pointer">⭱ Restore Backup<input type="file" accept=".json" class="hidden" onchange="restoreBackup(event)"></label></div></div>`)}
   </div>
   ${can('resetData')?'<div class="mt-5">'+resetCard()+'</div>':''}
   <div class="mt-5">${card(`<div class="p-5"><h3 class="font-display font-bold mb-3">Audit Log — Recent Activity</h3><div class="max-h-80 overflow-y-auto">${DB.auditLog.slice(0,60).map(l=>`<div class="text-sm py-1.5 border-b border-[#EEF3F9] dark:border-[#1E3050] last:border-0"><span class="text-muted text-xs">${new Date(l.ts).toLocaleString()}</span> — <b>${esc(l.user)}</b> ${esc(l.action)}</div>`).join('')}</div></div>`)}</div>`;
-  if(can('configure')) idPreview();
+  if(can('configure')){ idPreview(); privatePreview(); }
 }
 function downloadBackup(){
   const blob=new Blob([JSON.stringify(Object.assign({},DB,{__photos:PHOTOS}),null,2)],{type:'application/json'});
@@ -1171,14 +1179,14 @@ function defaultBack(){
 function defaultFill(side){ return side==='back' ? '#F4F7FB' : null; }
 function newTemplate(name){ return { id:uid('tpl'), name, group:'__none', front:defaultFront(), back:defaultBack() }; }
 function groupOptions(cur){
-  const g=[...(DB.settings.memberGroups||['Standard'])];
+  const g=[...(DB.settings.memberGroups||['Standard'])].filter(x=>x!=='Private');
   if(cur && !g.includes(cur)) g.push(cur);
   return g;
 }
 
 function ensureSettings(){
   const s=DB.settings=DB.settings||{};
-  const d={ orgName:'Corporate Membership System', logo:'', idPrefix:'CM', idUseYear:true, idDigits:6, membershipSeq:0, printMode:'card', flightRate:2500 };
+  const d={ orgName:'Corporate Membership System', logo:'', idPrefix:'CM', idUseYear:true, idDigits:6, membershipSeq:0, printMode:'card', flightRate:2500, privatePrefix:'PM', privateUseYear:true, privateDigits:6, privateSeq:0, privateFee:3000 };
   let ch=false;
   Object.keys(d).forEach(k=>{ if(s[k]===undefined){ s[k]=d[k]; ch=true; } });
   if(!s.cardTemplates || !s.cardTemplates.length){
@@ -1202,6 +1210,7 @@ function ensureSettings(){
   });
   if(!Array.isArray(s.flightStatuses)||!s.flightStatuses.length){ s.flightStatuses=defaultFlightStatuses(); s.flightStatusMigrated=true; ch=true; }
   if(typeof migrateFlightStatuses==='function' && migrateFlightStatuses()) ch=true;
+  if(typeof migratePrivateSetup==='function' && migratePrivateSetup()) ch=true;
   if(typeof backfillFlightCharges==='function') backfillFlightCharges();
   if(ch) saveDB();
 }
@@ -1341,14 +1350,14 @@ function makeQR(text,size){
 }
 function cardDataEmployee(e){
   const c=DB.companies.find(x=>x.id===e.companyId)||{};
-  return { cardTitle:'MEMBERSHIP CARD', orgName:DB.settings.orgName, companyName:c.name||'', memberName:e.firstName+' '+e.lastName, role:e.position||'',
+  return { cardTitle: isPrivate(c)? 'PRIVATE MEMBERSHIP CARD':'MEMBERSHIP CARD', orgName:DB.settings.orgName, companyName: isPrivate(c)? 'Private Membership' : (c.name||''), memberName:e.firstName+' '+e.lastName, role:e.position||'',
     memberId:e.membershipId, expiry:'Valid until '+fmtDate(c.membershipExpiry), cardNumber:e.cardNumber||'', photo:photoOf(e,'emp'),
     qrText:JSON.stringify({id:e.membershipId,name:e.firstName+' '+e.lastName,company:c.name,expiry:c.membershipExpiry}) };
 }
 function cardDataFamily(f){
   const e=DB.employees.find(x=>x.id===f.employeeId)||{}; const c=DB.companies.find(x=>x.id===e.companyId)||{};
   const famNo=f.familyId||((f.membershipId||e.membershipId||'')+'-F1');
-  return { cardTitle:'FAMILY MEMBER CARD', orgName:DB.settings.orgName, companyName:c.name||'', memberName:f.firstName+' '+f.lastName,
+  return { cardTitle: isPrivate(c)? 'PRIVATE FAMILY MEMBER CARD':'FAMILY MEMBER CARD', orgName:DB.settings.orgName, companyName: isPrivate(c)? 'Private Membership' : (c.name||''), memberName:f.firstName+' '+f.lastName,
     role:f.relation+' of '+(e.firstName||'')+' '+(e.lastName||''), memberId:famNo, expiry:'Valid until '+fmtDate(c.membershipExpiry), cardNumber:'', photo:photoOf(f,'fam'),
     qrText:JSON.stringify({familyId:famNo,name:f.firstName+' '+f.lastName,relation:f.relation,ofEmployee:(e.firstName||'')+' '+(e.lastName||''),company:c.name,expiry:c.membershipExpiry}) };
 }
@@ -2075,7 +2084,7 @@ function renderFlightsList(){
   <div class="grid sm:grid-cols-4 gap-3 mb-3">
     <input id="fFlSearch" oninput="renderFlightsTable()" placeholder="Search company, traveler, flight no., reference…" class="border rounded-lg px-3 py-2.5 sm:col-span-2">
     <select id="fFlStatus" onchange="renderFlightsTable()" class="border rounded-lg px-3 py-2.5"><option value="">All statuses</option>${statusNames.map(s=>`<option>${esc(s)}</option>`).join('')}</select>
-    <select id="fFlCompany" onchange="renderFlightsTable()" class="border rounded-lg px-3 py-2.5"><option value="">All companies</option>${sortedCompanies.map(c=>`<option value="${c.id}">${esc(c.name)}</option>`).join('')}</select>
+    <select id="fFlCompany" onchange="renderFlightsTable()" class="border rounded-lg px-3 py-2.5"><option value="">All companies</option>${sortedCompanies.map(c=>`<option value="${c.id}">${esc(coLabel(c))}</option>`).join('')}</select>
   </div>
   <div class="flex flex-wrap items-center gap-2 mb-4 text-sm"><span class="text-muted">Departing between</span>
     <input id="fFlFrom" type="date" onchange="renderFlightsTable()" class="border rounded-lg px-3 py-2"><span class="text-muted">and</span>
@@ -2142,7 +2151,7 @@ function openFlightForm(id, companyId){
   const companies=DB.companies.slice().sort((a,b)=>a.name.localeCompare(b.name));
   const body=`<div class="grid sm:grid-cols-2 gap-4">
     ${flightSection('Company & travelers')}
-    ${field('Company*', `<select id="fl_company" onchange="flightMemberRefresh()" class="w-full border rounded-lg px-3 py-2.5"><option value="">— Select company —</option>${companies.map(c=>`<option value="${c.id}" ${c.id===cid?'selected':''}>${esc(c.name)}</option>`).join('')}</select>`, true)}
+    ${field('Company*', `<select id="fl_company" onchange="flightMemberRefresh()" class="w-full border rounded-lg px-3 py-2.5"><option value="">— Select company —</option>${companies.map(c=>`<option value="${c.id}" ${c.id===cid?'selected':''}>${esc(coLabel(c))}</option>`).join('')}</select>`, true)}
     ${field('Status*', selectHtml('fl_status',flightStatusNames(f&&f.status), f? f.status : defaultFlightStatusName()), true)}
     ${field('Member traveling (optional)', `<select id="fl_member" class="w-full border rounded-lg px-3 py-2.5"><option value="">— not linked to a specific member —</option>${flightMemberOptions(cid, f&&f.employeeId)}</select>`)}
     ${field("Traveler's description", `<textarea id="fl_traveler" rows="2" class="w-full border rounded-lg px-3 py-2.5" placeholder="e.g. Managing Director and two managers">${esc(f?.travelerDescription)}</textarea>`)}
@@ -2373,7 +2382,8 @@ function rpDates(prefix){
 function rpByName(a,b){ return (a.name||'').localeCompare(b.name||''); }
 function rpCompanyName(id){ const c=DB.companies.find(x=>x.id===id); return c? c.name : ''; }
 function rpEmpName(e){ return [e.firstName,e.middleName,e.lastName].filter(Boolean).join(' '); }
-function rpMemberLabel(e){ const c=rpCompanyName(e.companyId); return `${e.membershipId} — ${e.firstName} ${e.lastName}${c? ' ('+c+')' : ''}`; }
+function rpBelongs(e){ const co=DB.companies.find(x=>x.id===e.companyId); return co? (isPrivate(co)? 'Private member' : co.name) : ''; }
+function rpMemberLabel(e){ const c=rpBelongs(e); return `${e.membershipId} — ${e.firstName} ${e.lastName}${c? ' ('+c+')' : ''}`; }
 function rpResolveMember(inputId){
   const v=rpVal(inputId).trim(); if(!v) return {all:true};
   const low=v.toLowerCase();
@@ -2434,15 +2444,15 @@ function buildFamilyReport(){
     const c=DB.companies.find(x=>x.id===e.companyId)||{}, fam=employeeFamily(e.id).slice();
     const ad=fam.filter(f=>calcAge(f.dob)>=18).length, mi=fam.length-ad;
     sections.push({ keep:true, heading:`${rpEmpName(e)} — ${e.membershipId}`,
-      lines:[['Company',c.name],['Membership ID',e.membershipId],['Employee no.',e.employeeNo],['Card number',e.cardNumber],['Gender',e.gender],['Nationality',e.nationality],
+      lines:[['Company',isPrivate(c)?'Private membership':c.name],['Membership ID',e.membershipId],['Employee no.',e.employeeNo],['Card number',e.cardNumber],['Gender',e.gender],['Nationality',e.nationality],
         ['Date of birth', e.dob? fmtDate(e.dob)+' (age '+calcAge(e.dob)+')':''],['Department',e.department],['Position',e.position],['Mobile',e.mobile],['Email',e.email],
         ['Date joined company',e.dateJoinedCompany? fmtDate(e.dateJoinedCompany):''],['Valid until',c.membershipExpiry? fmtDate(c.membershipExpiry):''],['Membership status',c.id? computeStatus(c):''],
         ['Emergency contact',e.emergencyContact],['Family members',`${fam.length} total — ${ad} adult${ad===1?'':'s'}, ${mi} minor${mi===1?'':'s'}`]],
       headers:['Family ID','Name','Relation','Gender','Nationality','Date of birth','Age','Group','Remarks'],
       rows:fam.map(f=>{ const age=calcAge(f.dob); return [f.familyId||f.membershipId||'', [f.firstName,f.middleName,f.lastName].filter(Boolean).join(' '), f.relation, f.gender, f.nationality, f.dob? fmtDate(f.dob):'', age===null?'':String(age), age>=18?'Adult':'Minor', f.remarks||'']; }),
       empty:'No family members recorded.' });
-    if(!fam.length) flat.push([e.membershipId,rpEmpName(e),c.name||'','','','','','','','','']);
-    fam.forEach(f=>{ const age=calcAge(f.dob); flat.push([e.membershipId,rpEmpName(e),c.name||'',f.familyId||'',[f.firstName,f.middleName,f.lastName].filter(Boolean).join(' '),f.relation,f.gender,f.nationality,f.dob||'',age===null?'':age,age>=18?'Adult':'Minor']); });
+    if(!fam.length) flat.push([e.membershipId,rpEmpName(e),isPrivate(c)?'Private membership':(c.name||''),'','','','','','','','']);
+    fam.forEach(f=>{ const age=calcAge(f.dob); flat.push([e.membershipId,rpEmpName(e),isPrivate(c)?'Private membership':(c.name||''),f.familyId||'',[f.firstName,f.middleName,f.lastName].filter(Boolean).join(' '),f.relation,f.gender,f.nationality,f.dob||'',age===null?'':age,age>=18?'Adult':'Minor']); });
   });
   return { title:'Family Report', subtitle: m.all? 'All members ('+emps.length+')' : rpEmpName(emps[0])+' — '+emps[0].membershipId, file:'family_report', landscape:false, sections,
     flat:{ headers:['Member ID','Member','Company','Family ID','Family member','Relation','Gender','Nationality','Date of birth','Age','Group'], rows:flat } };
@@ -2451,7 +2461,7 @@ function buildFamilyReport(){
 /* ---------- 2. Employee report: choose a company ---------- */
 function buildEmployeeReport(){
   const cid=rpVal('rp_emp_company');
-  const cos=(cid? DB.companies.filter(c=>c.id===cid) : DB.companies.slice()).sort(rpByName);
+  const cos=(cid? DB.companies.filter(c=>c.id===cid) : DB.companies.filter(c=>!isPrivate(c))).sort(rpByName);
   if(!cos.length){ alert('There are no companies yet.'); return null; }
   const sections=[], flat=[]; let tEmp=0,tFam=0,tAd=0,tMi=0;
   cos.forEach(c=>{
@@ -2499,11 +2509,11 @@ function bdText(dob){ return new Date(dob+'T00:00:00').toLocaleDateString('en-GB
 function buildBirthdayReport(){
   const month=Number(rpVal('rp_bd_month'))||0;
   const people=[];
-  DB.employees.forEach(e=>{ if(e.dob) people.push({name:rpEmpName(e), type:'Member', id:e.membershipId, belongs:rpCompanyName(e.companyId), dob:e.dob}); });
+  DB.employees.forEach(e=>{ if(e.dob) people.push({name:rpEmpName(e), type:'Member', id:e.membershipId, belongs:rpBelongs(e), dob:e.dob}); });
   DB.family.forEach(f=>{
     if(!f.dob) return; const e=DB.employees.find(x=>x.id===f.employeeId)||{};
     people.push({name:[f.firstName,f.middleName,f.lastName].filter(Boolean).join(' '), type:'Family ('+f.relation+')', id:f.familyId||f.membershipId||e.membershipId||'',
-      belongs:'Family of '+rpEmpName(e)+' ('+(e.membershipId||'')+') — '+rpCompanyName(e.companyId), dob:f.dob});
+      belongs:'Family of '+rpEmpName(e)+' ('+(e.membershipId||'')+') — '+rpBelongs(e), dob:f.dob});
   });
   const list=people.filter(p=>!month || Number(p.dob.slice(5,7))===month).sort((a,b)=>a.dob.slice(5).localeCompare(b.dob.slice(5)) || a.name.localeCompare(b.name));
   const rows=list.map(p=>[bdText(p.dob),p.name,p.type,p.id,p.belongs,fmtDate(p.dob),String(calcAge(p.dob))]);
@@ -2584,7 +2594,7 @@ function buildFlightReportDoc(){
 /* ---------- 8. Company directory ---------- */
 function buildDirectoryReport(){
   const st=rpVal('rp_dir_status');
-  const list=DB.companies.filter(c=>!st||computeStatus(c)===st).sort(rpByName);
+  const list=DB.companies.filter(c=>!isPrivate(c) && (!st||computeStatus(c)===st)).sort(rpByName);
   const rows=list.map(c=>[c.name, [c.signatoryName,c.signatoryPosition].filter(Boolean).join(' — '), [c.telephone,c.mobile].filter(Boolean).join(' / '), c.email||'', rpMoney(totalPaid(c.id)), fmtDate(c.membershipExpiry), computeStatus(c)]);
   const paid=list.reduce((s,c)=>s+totalPaid(c.id),0);
   return { title:'Company Directory', subtitle:(st||'All statuses')+' · '+list.length+' compan'+(list.length===1?'y':'ies'), file:'company_directory', landscape:true,
@@ -2592,7 +2602,19 @@ function buildDirectoryReport(){
     flat:{ headers:['Company Name','Signee Person','Contact No.','Email','Paid Amount','Expiry Date','Status'], rows:list.map(c=>[c.name,[c.signatoryName,c.signatoryPosition].filter(Boolean).join(' — '),[c.telephone,c.mobile].filter(Boolean).join(' / '),c.email||'',totalPaid(c.id),c.membershipExpiry||'',computeStatus(c)]) } };
 }
 
-const RP_BUILDERS={ family:buildFamilyReport, employee:buildEmployeeReport, payment:buildPaymentReport, birthday:buildBirthdayReport, income:buildIncomeReport, renewal:buildRenewalReport, flight:buildFlightReportDoc, directory:buildDirectoryReport };
+/* ---------- 9. Private members directory ---------- */
+function buildPrivateDirectoryReport(){
+  const st=rpVal('rp_pv_status');
+  const list=DB.companies.filter(c=>isPrivate(c) && (!st||computeStatus(c)===st)).sort(rpByName);
+  const rows=list.map(c=>{ const e=privateEmployee(c)||{}; return [e.membershipId||'', c.name, c.nationality||'', c.mobile||'', c.email||'', String(e.id? employeeFamily(e.id).length:0), rpMoney(totalPaid(c.id)), fmtDate(c.membershipExpiry), computeStatus(c)]; });
+  const paid=list.reduce((s,c)=>s+totalPaid(c.id),0);
+  const H=['Member ID','Name','Nationality','Mobile','Email','Family members','Paid Amount','Valid until','Status'];
+  return { title:'Private Members Directory', subtitle:(st||'All statuses')+' · '+list.length+' member'+(list.length===1?'':'s'), file:'private_members', landscape:true,
+    sections:[{ headers:H, rows, empty:'No private members found.', footer:'Total paid: '+rpMoney(paid) }],
+    flat:{ headers:H, rows:list.map(c=>{ const e=privateEmployee(c)||{}; return [e.membershipId||'',c.name,c.nationality||'',c.mobile||'',c.email||'',e.id?employeeFamily(e.id).length:0,totalPaid(c.id),c.membershipExpiry||'',computeStatus(c)]; }) } };
+}
+
+const RP_BUILDERS={ privateDir:buildPrivateDirectoryReport, family:buildFamilyReport, employee:buildEmployeeReport, payment:buildPaymentReport, birthday:buildBirthdayReport, income:buildIncomeReport, renewal:buildRenewalReport, flight:buildFlightReportDoc, directory:buildDirectoryReport };
 
 /* ---------- the Reports page ---------- */
 function rpCard(id,title,desc,controls){
@@ -2602,7 +2624,10 @@ function rpCard(id,title,desc,controls){
     <div class="flex gap-2 mt-4"><button class="btn btn-primary flex-1 justify-center text-sm" onclick="runReport('${id}','print')">🖨️ Print / PDF</button><button class="btn btn-outline text-sm" onclick="runReport('${id}','excel')">Excel</button></div></div>`;
 }
 function rpLabel(t){ return `<label class="text-xs font-semibold text-muted block mb-1">${t}</label>`; }
-function rpCompanySelect(id){ return `${rpLabel('Company')}<select id="${id}" class="w-full border rounded-lg px-3 py-2.5"><option value="">All companies</option>${DB.companies.slice().sort(rpByName).map(c=>`<option value="${c.id}">${esc(c.name)}</option>`).join('')}</select>`; }
+function rpCompanySelect(id,corporateOnly){
+  const list=DB.companies.filter(c=>!corporateOnly || !isPrivate(c)).sort(rpByName);
+  return `${rpLabel(corporateOnly? 'Company':'Company or private member')}<select id="${id}" class="w-full border rounded-lg px-3 py-2.5"><option value="">${corporateOnly? 'All companies':'All companies and private members'}</option>${list.map(c=>`<option value="${c.id}">${esc(coLabel(c))}</option>`).join('')}</select>`;
+}
 function rpMemberInput(id,label){ return `${rpLabel(label)}<input id="${id}" list="dl_members" autocomplete="off" placeholder="Type a name or ID — empty = all members" class="w-full border rounded-lg px-3 py-2.5">`; }
 function rpDateRange(prefix){
   return `${rpLabel('Date range')}<div class="grid grid-cols-2 gap-2"><input id="${prefix}_from" type="date" class="border rounded-lg px-3 py-2"><input id="${prefix}_to" type="date" class="border rounded-lg px-3 py-2"></div>
@@ -2614,8 +2639,9 @@ function renderReports(){
   app.innerHTML = pageHeader('Reports','Choose what to include, then print (or save as PDF) or export to Excel') +
   `<datalist id="dl_members">${DB.employees.map(e=>`<option value="${esc(rpMemberLabel(e))}"></option>`).join('')}</datalist>
   <div class="grid sm:grid-cols-2 xl:grid-cols-3 gap-4 mb-8">
-    ${rpCard('directory','Company Directory','Company, signee, contact, email, paid amount, expiry and status', `${rpLabel('Status')}<select id="rp_dir_status" class="w-full border rounded-lg px-3 py-2.5"><option value="">All statuses</option>${['New Member','Active','Renewed','Expiring Soon','Expired','Cancelled','Suspended'].map(s=>`<option>${s}</option>`).join('')}</select>`)}
-    ${rpCard('employee','Employee Report','All employees of a company with their details and the total of their families', rpCompanySelect('rp_emp_company'))}
+    ${rpCard('directory','Company Directory','Corporate members: company, signee, contact, email, paid amount, expiry and status', `${rpLabel('Status')}<select id="rp_dir_status" class="w-full border rounded-lg px-3 py-2.5"><option value="">All statuses</option>${['New Member','Active','Renewed','Expiring Soon','Expired','Cancelled','Suspended'].map(s=>`<option>${s}</option>`).join('')}</select>`)}
+    ${rpCard('privateDir','Private Members Directory','Private members with ID, contact, family, paid amount, valid until and status', `${rpLabel('Status')}<select id="rp_pv_status" class="w-full border rounded-lg px-3 py-2.5"><option value="">All statuses</option>${['New Member','Active','Renewed','Expiring Soon','Expired','Cancelled','Suspended'].map(s=>`<option>${s}</option>`).join('')}</select>`)}
+    ${rpCard('employee','Employee Report','All employees of a company with their details and the total of their families', rpCompanySelect('rp_emp_company',true))}
     ${rpCard('family','Family Report','A member’s full details together with all of their family members', rpMemberInput('rp_family_member','Member'))}
     ${rpCard('payment','Payment Report','Payments in a date range, or the full payment history of one company', rpCompanySelect('rp_pay_company')+rpDateRange('rp_pay'))}
     ${rpCard('income','Income Report','Income by month and by payment method for a date range', rpDateRange('rp_inc'))}
@@ -2628,6 +2654,227 @@ function renderReports(){
   <div class="mb-3"><h3 class="font-display font-bold">Per-Company Documents</h3><p class="text-muted text-sm">Open any company to print its Profile or Membership Certificate, or open any employee to print their Membership Card.</p></div>`;
 }
 
+/* ============================= PRIVATE MEMBERSHIP =============================
+   A private member is an individual (not a company). Behind the scenes each one is a membership record
+   (kind:'private', named after the person) plus one person record, so payments, renewals, ID cards,
+   family members, flights and reports all work exactly as they do for companies. */
+function isPrivate(c){ return !!c && c.kind==='private'; }
+function coLabel(c){ return c? c.name+(isPrivate(c)?' (Private)':'') : ''; }
+function privateEmployee(c){ return c? DB.employees.find(e=>e.companyId===c.id) : null; }
+function privateFee(){ const r=Number(DB.settings&&DB.settings.privateFee); return (isNaN(r)||r<0)? 3000 : r; }
+
+/* ---------- private ID numbering ---------- */
+function formatPrivateId(seq,s){
+  s=s||DB.settings;
+  return (s.privatePrefix||'PM')+(s.privateUseYear!==false? '-'+new Date().getFullYear():'')+'-'+String(seq).padStart(Number(s.privateDigits)||6,'0');
+}
+function generatePrivateId(){
+  let seq=(DB.settings.privateSeq||0)+1, id=formatPrivateId(seq);
+  while(DB.employees.some(e=>e.membershipId===id)){ seq++; id=formatPrivateId(seq); }
+  DB.settings.privateSeq=seq; return id;
+}
+function migratePrivateSetup(){
+  const s=DB.settings; if(!s || s.privateSetup || !Array.isArray(s.memberGroups)) return false;
+  if(!s.memberGroups.includes('Private')) s.memberGroups.push('Private');
+  if(Array.isArray(s.cardTemplates) && s.cardTemplates.length && !s.cardTemplates.some(t=>t.group==='Private')){
+    const t=newTemplate('Private members'); t.group='Private'; t.order=s.cardTemplates.length;
+    t.front.fill='linear-gradient(135deg,#0F4C5C 0%,#0B2545 100%)';
+    s.cardTemplates.push(t);
+  }
+  s.privateSetup=true; return true;
+}
+function privateSettingsCard(){
+  const s=DB.settings;
+  return card(`<div class="p-5"><h3 class="font-display font-bold mb-1">Private Membership</h3>
+    <p class="text-xs text-muted mb-4 leading-relaxed">Numbering and yearly fee for private (individual) members. Their numbers never clash with corporate numbers.</p>
+    <div class="grid grid-cols-2 gap-3 mb-3">
+      <div><label class="text-xs font-semibold text-muted block mb-1">Prefix</label><input id="pv_prefix" value="${esc(s.privatePrefix||'PM')}" maxlength="8" oninput="privatePreview()" class="w-full border rounded-lg px-3 py-2.5 font-mono uppercase"></div>
+      <div><label class="text-xs font-semibold text-muted block mb-1">Number of digits</label><select id="pv_digits" onchange="privatePreview()" class="w-full border rounded-lg px-3 py-2.5">${[3,4,5,6,7,8,9,10].map(n=>`<option ${n==(s.privateDigits||6)?'selected':''}>${n}</option>`).join('')}</select></div>
+      <div><label class="text-xs font-semibold text-muted block mb-1">Next number to issue</label><input id="pv_next" type="number" min="1" value="${(s.privateSeq||0)+1}" oninput="privatePreview()" class="w-full border rounded-lg px-3 py-2.5"></div>
+      <div class="flex items-end"><label class="flex items-center gap-2 text-sm pb-2.5"><input id="pv_year" type="checkbox" ${s.privateUseYear!==false?'checked':''} onchange="privatePreview()"> Include the year</label></div>
+    </div>
+    <div class="rounded-lg bg-[#EAF2FC] dark:bg-[#0F2440] p-3 mb-4 text-sm">Next private member ID: <b class="font-mono" id="pv_preview"></b></div>
+    <label class="text-xs font-semibold text-muted block mb-1">Yearly membership fee (suggested on new members and renewals)</label>
+    <input id="pv_fee" type="number" min="0" step="0.01" value="${privateFee()}" class="w-full border rounded-lg px-3 py-2.5 mb-4">
+    <button class="btn btn-primary" onclick="savePrivateSettings()">Save private membership settings</button></div>`);
+}
+function privateReadForm(){
+  const prefix=(document.getElementById('pv_prefix').value||'').toUpperCase().replace(/[^A-Z0-9]/g,'');
+  return { privatePrefix:prefix||'PM', privateUseYear:document.getElementById('pv_year').checked, privateDigits:Number(document.getElementById('pv_digits').value)||6, next:Math.max(1,parseInt(document.getElementById('pv_next').value)||1) };
+}
+function privatePreview(){
+  const el=document.getElementById('pv_preview'); if(!el) return;
+  const f=privateReadForm(); el.textContent=formatPrivateId(f.next,f);
+}
+function savePrivateSettings(){
+  const f=privateReadForm(), fee=parseFloat(document.getElementById('pv_fee').value);
+  if(isNaN(fee)||fee<0){ alert('Please enter a valid yearly fee.'); return; }
+  DB.settings.privatePrefix=f.privatePrefix; DB.settings.privateUseYear=f.privateUseYear; DB.settings.privateDigits=f.privateDigits; DB.settings.privateSeq=f.next-1; DB.settings.privateFee=fee;
+  saveDB(); logAction('Changed private membership settings — next ID '+formatPrivateId(f.next)+', yearly fee '+fmtNum(fee));
+  document.getElementById('pv_prefix').value=f.privatePrefix; document.getElementById('pv_next').value=f.next; privatePreview(); toast('Private membership settings saved');
+}
+
+/* ---------- list ---------- */
+function privateAvatar(e,size){
+  const src=e? photoOf(e,'emp') : '';
+  return src? `<img src="${src}" style="width:${size}px;height:${size}px;object-fit:cover;border-radius:50%">`
+            : `<div style="width:${size}px;height:${size}px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:#EAF2FC;color:#1B5FA8;font-weight:700;font-size:${Math.round(size*0.4)}px">${esc(((e&&e.firstName)||'?').slice(0,1))}</div>`;
+}
+function renderPrivateList(){
+  const app=document.getElementById('app'), n=DB.companies.filter(isPrivate).length;
+  app.innerHTML = pageHeader('Private Members', `${n} private member${n===1?'':'s'}`,
+    (can('add')?`<button class="btn btn-primary" onclick="openPrivateForm()">+ Add Private Member</button>`:'')+`<button class="btn btn-outline" onclick="exportTable('private')">⭳ Export</button>`) +
+  `<div class="grid sm:grid-cols-3 gap-3 mb-4">
+    <input id="fPvSearch" oninput="renderPrivateTable()" placeholder="Search name, ID, mobile, email, nationality…" class="border rounded-lg px-3 py-2.5 sm:col-span-2">
+    <select id="fPvStatus" onchange="renderPrivateTable()" class="border rounded-lg px-3 py-2.5">${['All Status','New Member','Active','Renewed','Expiring Soon','Expired','Cancelled','Suspended'].map(s=>`<option>${s}</option>`).join('')}</select>
+  </div><div id="privateTableWrap"></div>`;
+  renderPrivateTable();
+}
+function renderPrivateTable(){
+  const q=((document.getElementById('fPvSearch')||{}).value||'').toLowerCase(), st=(document.getElementById('fPvStatus')||{}).value||'All Status';
+  let list=DB.companies.filter(isPrivate).map(c=>({c,e:privateEmployee(c)||{}}));
+  list=list.filter(x=>[x.c.name,x.e.membershipId,x.e.cardNumber,x.e.mobile,x.e.email,x.e.nationality].join(' ').toLowerCase().includes(q));
+  if(st!=='All Status') list=list.filter(x=>computeStatus(x.c)===st);
+  list.sort((a,b)=>a.c.name.localeCompare(b.c.name));
+  const wrap=document.getElementById('privateTableWrap'); if(!wrap) return;
+  wrap.innerHTML = list.length? `<div class="overflow-x-auto">${card(`<table class="w-full"><thead><tr><th>Member</th><th>ID</th><th>Nationality</th><th>Contact</th><th>Family</th><th>Valid until</th><th>Status</th><th>Paid</th></tr></thead><tbody class="divide-y divide-[#EEF3F9]">
+    ${list.map(({c,e})=>`<tr class="hover:bg-[#F7FAFD] dark:hover:bg-[#0F1B2D] cursor-pointer" onclick="location.hash='#companyDetail?id=${c.id}'">
+      <td><div class="flex items-center gap-3">${privateAvatar(e,34)}<div class="font-semibold">${esc(c.name)}</div></div></td>
+      <td class="font-mono text-xs font-semibold">${esc(e.membershipId||'')}</td><td>${esc(c.nationality||'')}</td>
+      <td class="text-sm">${esc(c.mobile||'')}<div class="text-xs text-muted">${esc(c.email||'')}</div></td>
+      <td>${e.id? employeeFamily(e.id).length : 0}</td><td>${fmtDate(c.membershipExpiry)}</td>
+      <td><span class="status-pill ${statusBadgeClass(computeStatus(c))}">${computeStatus(c)}</span></td><td>${fmtMoney(totalPaid(c.id))}</td></tr>`).join('')}</tbody></table>`)}</div>`
+    : card(emptyState('No private members match','🧍'));
+}
+
+/* ---------- add / edit ---------- */
+function openPrivateForm(id){
+  const c=id? DB.companies.find(x=>x.id===id) : null, e=c? privateEmployee(c) : null;
+  const body=`<div class="grid sm:grid-cols-2 gap-4">
+    ${photoFieldHTML('pv', e? photoOf(e,'emp') : '')}
+    ${field('First Name*', inputText('pv_first', e?.firstName), true)}
+    ${field('Middle Name', inputText('pv_middle', e?.middleName), true)}
+    ${field('Last Name*', inputText('pv_last', e?.lastName), true)}
+    ${field('Gender', selectHtml('pv_gender',['Male','Female'], e?.gender||'Male'), true)}
+    ${field('Nationality', inputText('pv_nat', c?.nationality), true)}
+    ${field('Date of Birth', inputDate('pv_dob', e?.dob), true)}
+    ${field('Mobile', inputText('pv_mobile', c?.mobile), true)}
+    ${field('Email', inputText('pv_email', c?.email), true)}
+    ${field('Address', inputText('pv_address', c?.address))}
+    ${field('Passport Number (optional)', inputText('pv_passport', c?.passportNo), true)}
+    ${field('QID Number (optional)', inputText('pv_qid', c?.qidNo), true)}
+    ${field('Emergency Contact', inputText('pv_emg', e?.emergencyContact), true)}
+    ${field('Date Joined', inputDate('pv_joined', c?.dateJoined||todayStr()), true)}
+    ${field('Membership Start Date', inputDate('pv_start', c?.membershipStart||todayStr()), true)}
+    ${field('Remarks', `<textarea id="pv_remarks" rows="2" class="w-full border rounded-lg px-3 py-2.5">${esc(c?.remarks)}</textarea>`)}
+    ${c? '' : `<div class="sm:col-span-2 text-xs font-bold tracking-wide text-brand-500 uppercase mt-2">First payment</div>
+    <label class="sm:col-span-2 flex items-center gap-2 text-sm"><input id="pv_pay" type="checkbox" checked> Record the yearly membership payment now</label>
+    ${field('Amount paid', inputNumber('pv_amount', privateFee()), true)}
+    ${field('Payment method', selectHtml('pv_method',['Cash','Credit Card','Bank Transfer','Cheque','Online'],'Cash'), true)}
+    ${field('Invoice number', inputText('pv_inv','INV-'+Math.floor(10000+Math.random()*89999)), true)}
+    ${field('Receipt number', inputText('pv_rcp','RCP-'+Math.floor(10000+Math.random()*89999)), true)}`}
+  </div>
+  <p class="text-xs text-muted mt-3">${c? 'Membership ID <b class="font-mono">'+esc(e?.membershipId||'')+'</b> is permanent and cannot be edited. Valid until is set to 365 days after the start date.' : 'A unique private Membership ID (next: <b class="font-mono">'+esc(formatPrivateId((DB.settings.privateSeq||0)+1))+'</b>) is created automatically. Membership lasts 365 days from the start date.'}</p>`;
+  openModal(c? 'Edit Private Member' : 'Add Private Member', body, `<button class="btn btn-ghost" onclick="closeModal()">Cancel</button><button class="btn btn-primary" onclick="savePrivate('${id||''}')">Save</button>`, true);
+}
+function savePrivate(id){
+  const g=x=>document.getElementById(x).value.trim();
+  const first=g('pv_first'), last=g('pv_last');
+  if(!first||!last){ alert('First and last name are required.'); return; }
+  const name=[first,g('pv_middle'),last].filter(Boolean).join(' ');
+  const start=g('pv_start')||todayStr(), joined=g('pv_joined')||todayStr(), dob=g('pv_dob');
+  const dup=DB.companies.find(x=>isPrivate(x) && x.id!==id && x.name.toLowerCase()===name.toLowerCase() && (privateEmployee(x)||{}).dob===dob);
+  if(dup && !confirm('A private member named "'+name+'" with the same date of birth already exists. Save anyway?')) return;
+  let pay=null;
+  if(!id && document.getElementById('pv_pay').checked){
+    const amt=parseFloat(g('pv_amount')), inv=g('pv_inv'), rcp=g('pv_rcp');
+    if(isNaN(amt)||amt<0){ alert('Please enter the amount paid, or untick "Record the yearly membership payment now".'); return; }
+    if(!inv||!rcp){ alert('Please enter the invoice and receipt numbers, or untick "Record the yearly membership payment now".'); return; }
+    if(DB.payments.some(p=>p.invoiceNo===inv)){ alert('Invoice number already exists. Please use a unique invoice number.'); return; }
+    if(DB.payments.some(p=>p.receiptNo===rcp)){ alert('Receipt number already exists. Please use a unique receipt number.'); return; }
+    pay={amount:amt,invoiceNo:inv,receiptNo:rcp,method:g('pv_method')};
+  }
+  const shared={ name, address:g('pv_address'), mobile:g('pv_mobile'), email:g('pv_email'), nationality:g('pv_nat'), passportNo:g('pv_passport'), qidNo:g('pv_qid'), remarks:g('pv_remarks'),
+    contactPerson:name, signatoryName:name, dateJoined:joined, membershipStart:start, membershipExpiry:addDays(start,365), lastUpdated:todayStr() };
+  const personal={ firstName:first, middleName:g('pv_middle'), lastName:last, gender:g('pv_gender'), nationality:g('pv_nat'), dob, mobile:g('pv_mobile'), email:g('pv_email'), emergencyContact:g('pv_emg'), dateJoinedCompany:joined };
+  if(id){
+    const c=DB.companies.find(x=>x.id===id), e=privateEmployee(c);
+    Object.assign(c,shared); if(e){ Object.assign(e,personal); applyPhotoDraft(e,'emp'); }
+    logAction(`Updated private member "${name}"`); saveDB(); closeModal(); route();
+  } else {
+    const cid=uid('co'), eid=uid('emp'), mid=generatePrivateId();
+    const c=Object.assign({ id:cid, companyId:'PV-'+(1000+DB.companies.filter(isPrivate).length), kind:'private', crNumber:'', industry:'', telephone:'', signatoryPosition:'', membershipType:'Private',
+      lastRenewedDate:null, manualStatus:null, membershipHistory:[], createdDate:todayStr() }, shared);
+    const e=Object.assign({ id:eid, membershipId:mid, employeeNo:'PV-'+String(DB.employees.filter(x=>isPrivate(DB.companies.find(k=>k.id===x.companyId))).length+1).padStart(4,'0'), companyId:cid,
+      department:'Private', position:'Private Member', photo:'', status:'Active', remarks:'', cardNumber:uniqueCardNumber(DB.employees.length+1) }, personal);
+    DB.companies.push(c); DB.employees.push(e); applyPhotoDraft(e,'emp');
+    if(pay) DB.payments.push({ id:uid('pay'), companyId:cid, date:todayStr(), membershipYear:new Date(start+'T00:00:00').getFullYear(), amount:pay.amount, invoiceNo:pay.invoiceNo, receiptNo:pay.receiptNo, method:pay.method, refNo:'', remarks:'Annual private membership fee', recordedBy:(currentUser()||{}).username||'' });
+    logAction(`Added private member "${name}" (${mid})`); saveDB(); closeModal(); location.hash='#companyDetail?id='+cid;
+  }
+}
+
+/* ---------- profile page ---------- */
+function privateFamilyTab(c){
+  const e=privateEmployee(c); if(!e) return card(emptyState('This member has no person record.'));
+  const fam=employeeFamily(e.id), ad=fam.filter(f=>calcAge(f.dob)>=18).length, mi=fam.length-ad;
+  return `<div class="flex items-center justify-between mb-3 no-print"><div class="text-sm text-muted">${fam.length} family member${fam.length===1?'':'s'} — ${ad} adult${ad===1?'':'s'}, ${mi} minor${mi===1?'':'s'}. Each has their own ID built on <span class="font-mono font-semibold">${esc(e.membershipId)}</span>.</div>
+    ${can('add')?`<button class="btn btn-primary text-sm" onclick="openFamilyForm(null,'${e.id}')">+ Add Family Member</button>`:''}</div>` +
+  (fam.length? card(`<table class="w-full"><thead><tr><th>Family ID</th><th>Name</th><th>Relation</th><th>Gender</th><th>Age</th><th>Type</th><th></th></tr></thead><tbody class="divide-y divide-[#EEF3F9]">
+    ${fam.map(f=>{ const age=calcAge(f.dob); return `<tr><td class="font-mono text-xs font-semibold">${esc(f.familyId||f.membershipId||e.membershipId)}</td><td>${esc(f.firstName+' '+f.lastName)}</td><td>${esc(f.relation)}</td><td>${esc(f.gender)}</td><td>${age??'—'}</td><td><span class="status-pill ${age>=18?'badge-active':'badge-new'}">${age>=18?'Adult':'Minor'}</span></td>
+      <td class="text-right no-print whitespace-nowrap"><button class="text-xs text-brand-500 font-semibold mr-2" onclick="printFamilyCard('${f.id}')">Card</button><button class="text-xs text-brand-500 font-semibold mr-2" onclick="showFamilyQR('${f.id}')">QR</button><button class="text-xs text-brand-500 font-semibold mr-2" onclick="openFamilyForm('${f.id}')">Edit</button>${can('delete')?`<button class="text-xs text-dangerc font-semibold" onclick="deleteFamily('${f.id}')">Delete</button>`:''}</td></tr>`; }).join('')}</tbody></table>`)
+   : card(emptyState('No family members added yet','👨‍👩‍👧')));
+}
+function renderPrivateDetail(id){
+  const c=DB.companies.find(x=>x.id===id), app=document.getElementById('app'), e=privateEmployee(c);
+  if(!e){ app.innerHTML=`<a href="#private" class="text-sm text-brand-500 font-semibold">← Back to Private Members</a>`+card(emptyState('The person record for this membership is missing.')); return; }
+  const status=computeStatus(c), daysLeft=daysBetween(todayStr(),c.membershipExpiry);
+  app.innerHTML = `<a href="#private" class="text-sm text-brand-500 font-semibold">← Back to Private Members</a>
+  <div class="flex flex-wrap items-start justify-between gap-3 mt-2 mb-6">
+    <div class="flex items-center gap-4">${privateAvatar(e,64)}<div><h1 class="font-display text-2xl font-bold">${esc(c.name)}</h1><p class="text-muted text-sm mt-1 font-mono">${esc(e.membershipId)} · Private Member</p></div></div>
+    <div class="flex items-center gap-2 no-print flex-wrap">
+      <span class="status-pill ${statusBadgeClass(status)}">${status} ${status!=='Cancelled'&&status!=='Expired'?`· ${daysLeft} days left`:''}</span>
+      ${can('edit')?`<button class="btn btn-outline" onclick="openPrivateForm('${c.id}')">Edit</button><button class="btn btn-primary" onclick="openRenewForm('${c.id}')">🔄 Renew</button>`:''}
+      <button class="btn btn-outline" onclick="printEmployeeCard('${e.id}')">🪪 Print card</button>
+      <button class="btn btn-outline" onclick="printCompanyCards('${c.id}')">🪪 All cards</button>
+      <button class="btn btn-outline" onclick="printCertificate('${c.id}')">🎓 Certificate</button>
+      ${can('delete')?`<button class="btn btn-danger" onclick="deleteCompany('${c.id}')">Delete</button>`:''}
+    </div>
+  </div>
+  <div class="grid lg:grid-cols-3 gap-5 mb-6">
+    <div class="lg:col-span-2 grid sm:grid-cols-2 gap-5">
+      ${card(`<div class="p-5"><h3 class="font-display font-bold mb-3 text-sm text-muted uppercase tracking-wide">Personal Details</h3>
+        ${infoRow('Membership ID', e.membershipId)}${infoRow('Card Number', e.cardNumber)}${infoRow('Gender', e.gender)}${infoRow('Nationality', e.nationality)}
+        ${infoRow('Date of Birth', e.dob? fmtDate(e.dob)+' (age '+calcAge(e.dob)+')':'')}${infoRow('Mobile', c.mobile)}${infoRow('Email', c.email)}${infoRow('Address', c.address)}
+        ${infoRow('Passport No.', c.passportNo||'—')}${infoRow('QID No.', c.qidNo||'—')}${infoRow('Emergency Contact', e.emergencyContact)}</div>`)}
+      ${card(`<div class="p-5"><h3 class="font-display font-bold mb-3 text-sm text-muted uppercase tracking-wide">Membership</h3>
+        ${infoRow('Type','Private')}${infoRow('Date Joined', fmtDate(c.dateJoined))}${infoRow('Start Date', fmtDate(c.membershipStart))}${infoRow('Valid until', fmtDate(c.membershipExpiry))}
+        ${infoRow('Total Paid', fmtMoney(totalPaid(c.id)))}${infoRow('Family Members', employeeFamily(e.id).length)}
+        <div class="flex gap-2 mt-3 flex-wrap no-print">${can('edit')?`<button class="btn btn-ghost text-xs !px-2 !py-1" onclick="setManualStatus('${c.id}','Suspended')">Suspend</button><button class="btn btn-ghost text-xs !px-2 !py-1" onclick="setManualStatus('${c.id}','Cancelled')">Cancel</button><button class="btn btn-ghost text-xs !px-2 !py-1" onclick="setManualStatus('${c.id}','Clear')">Reactivate</button>`:''}</div></div>`)}
+    </div>
+    <div>${cardWidgetHTML(e)}</div>
+  </div>
+  <div class="border-b border-[#E1E8F0] dark:border-[#1E3050] mb-5 flex gap-1 overflow-x-auto no-print" id="companyTabs">
+    ${['Family','Payments','Flights','Membership History','Activity Log'].map((t,i)=>`<button onclick="switchCoTab(this,'${t}')" class="px-4 py-2.5 text-sm font-semibold whitespace-nowrap border-b-2 ${i===0?'border-brand-500 text-brand-500':'border-transparent text-muted'}">${t}</button>`).join('')}
+  </div>
+  <div id="coTabBody"></div>
+  ${c.remarks? `<div class="mt-5">${card(`<div class="p-4 text-sm"><b class="text-muted">Remarks: </b>${esc(c.remarks)}</div>`)}</div>`:''}`;
+  window._coId=id; renderCoTab('Family');
+}
+
+/* ---------- dashboard section ---------- */
+function privateDashboardCards(){
+  const ps=DB.companies.filter(isPrivate), pids=new Set(ps.map(c=>c.id)), st=ps.map(computeStatus), cnt=s=>st.filter(x=>x===s).length;
+  const active=cnt('Active')+cnt('New Member')+cnt('Renewed');
+  const exp30=ps.filter(c=>{ const d=daysBetween(todayStr(),c.membershipExpiry); return d>=0 && d<=30 && computeStatus(c)!=='Cancelled'; }).length;
+  const yr=todayStr().slice(0,4);
+  const inc=DB.payments.filter(p=>pids.has(p.companyId) && (p.date||'').slice(0,4)===yr).reduce((s,p)=>s+Number(p.amount||0),0);
+  const empIds=new Set(DB.employees.filter(e=>pids.has(e.companyId)).map(e=>e.id));
+  const fam=DB.family.filter(f=>empIds.has(f.employeeId)).length;
+  const k=[ {l:'Private Members',v:ps.length,i:'🧍',c:'from-teal-500 to-teal-600'}, {l:'Active',v:active,i:'✅',c:'from-okc to-emerald-600'}, {l:'Expiring in 30 Days',v:exp30,i:'⏳',c:'from-warnc to-amber-600'},
+    {l:'Expired',v:cnt('Expired'),i:'⛔',c:'from-dangerc to-red-600'}, {l:'Their Family Members',v:fam,i:'👨‍👩‍👧',c:'from-pink-500 to-rose-600'}, {l:'Income This Year',v:fmtMoney(inc),i:'💰',c:'from-brand-500 to-brand-700',small:true} ];
+  return `<div class="flex items-center justify-between mb-3 mt-2"><h2 class="font-display font-bold">Private Membership</h2><a href="#private" class="text-xs font-semibold text-brand-500">View all</a></div>
+    <div class="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-6 gap-4 mb-6">${k.map(x=>`<div class="kpi bg-gradient-to-br ${x.c} text-white shadow-card"><div class="mb-3 text-2xl">${x.i}</div><div class="font-display font-bold ${x.small?'text-lg':'text-2xl'} leading-tight">${x.v}</div><div class="text-xs text-white/85 mt-1">${x.l}</div></div>`).join('')}</div>`;
+}
 /* ============================= CLOUD (FIREBASE) LAYER ============================= */
 let fs=null, auth=null;
 window.FB_READY=false; window.__ME=null; window.__BUSY=false;
@@ -2672,12 +2919,12 @@ function buildSyncOps(){
     DB.employees.filter(e=>e.id && !(e.id in SYNC.snap.employees) && e.membershipId).forEach(e=>{
       ops.push({k:'set',coll:'ids',id:e.membershipId,data:{employeeId:e.id},js:'1'});   // reserves the number so it can never be issued twice
     });
-    const seq=DB.settings.membershipSeq||0, cs=stable({membershipSeq:seq});
-    if(cs!==SYNC.meta.counter) ops.push({k:'set',path:'meta/counter',data:{membershipSeq:seq},metaKey:'counter',js:cs});
+    const seq=DB.settings.membershipSeq||0, pseq=DB.settings.privateSeq||0, cs=stable({membershipSeq:seq,privateSeq:pseq});
+    if(cs!==SYNC.meta.counter) ops.push({k:'set',path:'meta/counter',data:{membershipSeq:seq,privateSeq:pseq},metaKey:'counter',js:cs});
   }
   if(canWriteConfig()){
     addOps('cardTemplates', DB.settings.cardTemplates||[]);
-    const rest=Object.assign({},DB.settings); delete rest.cardTemplates; delete rest.membershipSeq;
+    const rest=Object.assign({},DB.settings); delete rest.cardTemplates; delete rest.membershipSeq; delete rest.privateSeq;
     const ss=stable(rest);
     if(ss!==SYNC.meta.settings) ops.push({k:'set',path:'meta/settings',data:JSON.parse(JSON.stringify(rest)),metaKey:'settings',js:ss});
   }
@@ -2797,8 +3044,8 @@ async function startData(){
       if(!data) return false; const js=stable(data); if(js===SYNC.meta.settings) return false;
       SYNC.meta.settings=js; Object.keys(data).forEach(k=>{ DB.settings[k]=data[k]; }); applyBranding(); return true; }),
     listenDocs('meta/counter',data=>{
-      if(!data) return false; const seq=data.membershipSeq||0, js=stable({membershipSeq:seq}); if(js===SYNC.meta.counter) return false;
-      SYNC.meta.counter=js; DB.settings.membershipSeq=seq; return true; }),
+      if(!data) return false; const seq=data.membershipSeq||0, pseq=data.privateSeq||0, js=stable({membershipSeq:seq,privateSeq:pseq}); if(js===SYNC.meta.counter) return false;
+      SYNC.meta.counter=js; DB.settings.membershipSeq=seq; DB.settings.privateSeq=pseq; return true; }),
     listenUsers(), listenAudit()
   ]);
   listenPhotos();
